@@ -1,0 +1,167 @@
+/**
+ * 全局枚举常量 —— 与后端 Java 枚举、docs/接口契约.md 第四节严格一一对应。
+ *
+ * 【重要】三处必须同步修改：
+ *   1. backend/src/main/java/com/campus/market/enums/*.java
+ *   2. docs/接口契约.md 第四节
+ *   3. 本文件
+ * 前后端枚举不一致是本项目明确登记的风险项（见 P1 阶段纪要）。
+ * 前端禁止自行新增状态值，也禁止用字符串字面量硬编码状态。
+ */
+
+/** 商品状态 */
+export const PRODUCT_STATUS = {
+  DRAFT: 'DRAFT',
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  AI_REVIEWING: 'AI_REVIEWING',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  MANUAL_REVIEW: 'MANUAL_REVIEW',
+  ON_SALE: 'ON_SALE',
+  TRADING: 'TRADING',
+  SOLD: 'SOLD',
+  OFF_SHELF: 'OFF_SHELF'
+}
+
+export const PRODUCT_STATUS_LABEL = {
+  DRAFT: '草稿',
+  PENDING_REVIEW: '待审核',
+  AI_REVIEWING: 'AI审核中',
+  APPROVED: '审核通过',
+  REJECTED: '审核拒绝',
+  MANUAL_REVIEW: '人工复核中',
+  ON_SALE: '在售',
+  TRADING: '交易中',
+  SOLD: '已售出',
+  OFF_SHELF: '已下架'
+}
+
+/** 用户在公开市场能看到的状态（后端 ProductStatus#isPubliclyVisible） */
+export const PUBLIC_PRODUCT_STATUS = [PRODUCT_STATUS.ON_SALE, PRODUCT_STATUS.TRADING]
+
+/** 交易状态 */
+export const TRADE_STATUS = {
+  PENDING: 'PENDING',
+  ACCEPTED: 'ACCEPTED',
+  TRADING: 'TRADING',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED'
+}
+
+export const TRADE_STATUS_LABEL = {
+  PENDING: '待确认',
+  ACCEPTED: '已接受',
+  TRADING: '交易中',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消'
+}
+
+/** 用户角色 */
+export const USER_ROLE = {
+  USER: 'USER',
+  ADMIN: 'ADMIN'
+}
+
+export const USER_ROLE_LABEL = {
+  USER: '普通用户',
+  ADMIN: '管理员'
+}
+
+/** 用户账号状态 */
+export const USER_STATUS = {
+  ACTIVE: 'ACTIVE',
+  DISABLED: 'DISABLED'
+}
+
+export const USER_STATUS_LABEL = {
+  ACTIVE: '正常',
+  DISABLED: '已禁用'
+}
+
+/** 商品成色 */
+export const PRODUCT_CONDITION = {
+  BRAND_NEW: 'BRAND_NEW',
+  LIKE_NEW: 'LIKE_NEW',
+  LIGHTLY_USED: 'LIGHTLY_USED',
+  WELL_USED: 'WELL_USED',
+  HEAVILY_USED: 'HEAVILY_USED'
+}
+
+export const PRODUCT_CONDITION_LABEL = {
+  BRAND_NEW: '全新',
+  LIKE_NEW: '几乎全新',
+  LIGHTLY_USED: '轻微使用痕迹',
+  WELL_USED: '明显使用痕迹',
+  HEAVILY_USED: '重度使用'
+}
+
+/** 交易方式 */
+export const TRADE_METHOD = {
+  FACE_TO_FACE: 'FACE_TO_FACE',
+  CAMPUS_DELIVERY: 'CAMPUS_DELIVERY',
+  EXPRESS: 'EXPRESS'
+}
+
+export const TRADE_METHOD_LABEL = {
+  FACE_TO_FACE: '校内面交',
+  CAMPUS_DELIVERY: '校园配送',
+  EXPRESS: '快递寄送'
+}
+
+/** 审核结论（Agent 输出 result / product_audit.audit_result） */
+export const AUDIT_RESULT = {
+  PASS: 'PASS',
+  REJECT: 'REJECT',
+  MANUAL_REVIEW: 'MANUAL_REVIEW'
+}
+
+export const AUDIT_RESULT_LABEL = {
+  PASS: '通过，低风险',
+  REJECT: '拒绝，违规',
+  MANUAL_REVIEW: '转人工复核，无法确定'
+}
+
+/** 审核结论来源 */
+export const AUDIT_SOURCE = {
+  AI: 'AI',
+  MANUAL: 'MANUAL'
+}
+
+export const AUDIT_SOURCE_LABEL = {
+  AI: 'AI审核',
+  MANUAL: '人工审核'
+}
+
+/** 风险等级。阈值由后端统一判定，前端只做展示，不得自行判断通过与否 */
+export const RISK_LEVEL = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH'
+}
+
+export const RISK_LEVEL_LABEL = {
+  LOW: '低风险',
+  MEDIUM: '中风险',
+  HIGH: '高风险'
+}
+
+/** 分类状态 */
+export const CATEGORY_STATUS = {
+  ENABLED: 'ENABLED',
+  DISABLED: 'DISABLED'
+}
+
+export const CATEGORY_STATUS_LABEL = {
+  ENABLED: '启用',
+  DISABLED: '停用'
+}
+
+/**
+ * 取状态的中文文案。未知值返回原值，避免页面直接把枚举串暴露给用户。
+ * @param {Record<string,string>} labelMap
+ * @param {string} value
+ */
+export function labelOf(labelMap, value) {
+  if (!value) return ''
+  return labelMap[value] || value
+}

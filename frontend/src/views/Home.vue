@@ -8,7 +8,7 @@
       <el-descriptions :column="1" border>
         <el-descriptions-item label="前端工程">Vue 3 + Vite + Element Plus</el-descriptions-item>
         <el-descriptions-item label="后端工程">Spring Boot 3.5.16 + JDK 17</el-descriptions-item>
-        <el-descriptions-item label="数据库">本机 MySQL Server 8.0 (3306)</el-descriptions-item>
+        <el-descriptions-item label="数据库">Docker MySQL 8.0 容器（宿主机 3308）</el-descriptions-item>
       </el-descriptions>
 
       <div class="check-row">

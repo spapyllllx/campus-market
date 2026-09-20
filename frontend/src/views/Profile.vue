@@ -1,0 +1,252 @@
+<template>
+  <div class="profile-page">
+    <!-- 加载中 -->
+    <el-card v-if="loading" shadow="never">
+      <el-skeleton :rows="5" animated />
+    </el-card>
+
+    <!-- 出错 -->
+    <el-card v-else-if="error" shadow="never">
+      <el-empty :description="error">
+        <el-button type="primary" @click="loadProfile">重试</el-button>
+      </el-empty>
+    </el-card>
+
+    <template v-else-if="user">
+      <!-- 基本资料 -->
+      <el-card shadow="never">
+        <template #header>
+          <div class="card-header">
+            <span>个人资料</span>
+            <el-button type="primary" text @click="openEdit">编辑资料</el-button>
+          </div>
+        </template>
+
+        <el-descriptions :column="2" border>
+          <el-descriptions-item label="昵称">{{ user.nickname }}</el-descriptions-item>
+          <el-descriptions-item label="登录账号">{{ user.username }}</el-descriptions-item>
+          <el-descriptions-item label="角色">
+            <el-tag :type="user.role === 'ADMIN' ? 'warning' : 'info'" size="small">
+              {{ user.roleLabel }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="账号状态">
+            <el-tag :type="user.status === 'ACTIVE' ? 'success' : 'danger'" size="small">
+              {{ user.statusLabel }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="信誉分">
+            <span class="credit-score">{{ user.creditScore ?? '-' }}</span>
+            <span class="credit-hint">（满分 100，随交易评价变化）</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="注册时间">{{ user.createTime || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="学院">{{ user.college || '未填写' }}</el-descriptions-item>
+          <el-descriptions-item label="学号">{{ user.studentNo || '未填写' }}</el-descriptions-item>
+          <el-descriptions-item label="手机号">{{ user.phone || '未填写' }}</el-descriptions-item>
+          <el-descriptions-item label="邮箱">{{ user.email || '未填写' }}</el-descriptions-item>
+          <el-descriptions-item label="个人简介" :span="2">{{ user.bio || '未填写' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <el-alert
+          class="privacy-alert"
+          type="info"
+          :closable="false"
+          show-icon
+          title="手机号与学号仅本人可见，公开商品页不会展示；与卖家沟通请使用站内消息。"
+        />
+      </el-card>
+
+      <!-- 修改密码 -->
+      <el-card shadow="never" class="mt-16">
+        <template #header><span>修改密码</span></template>
+
+        <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" label-width="90px" class="pwd-form">
+          <el-form-item label="原密码" prop="oldPassword">
+            <el-input v-model="pwdForm.oldPassword" type="password" show-password autocomplete="current-password" />
+          </el-form-item>
+          <el-form-item label="新密码" prop="newPassword">
+            <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="new-password" />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" :loading="pwdLoading" @click="handleChangePassword">确认修改</el-button>
+            <el-button @click="resetPwdForm">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </el-card>
+    </template>
+
+    <!-- 编辑资料弹窗 -->
+    <el-dialog v-model="editVisible" title="编辑资料" width="520px" :close-on-click-modal="false">
+      <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="90px">
+        <el-form-item label="昵称" prop="nickname">
+          <el-input v-model="editForm.nickname" />
+        </el-form-item>
+        <el-form-item label="头像URL" prop="avatar">
+          <el-input v-model="editForm.avatar" placeholder="选填" />
+        </el-form-item>
+        <el-form-item label="学院" prop="college">
+          <el-input v-model="editForm.college" placeholder="选填" />
+        </el-form-item>
+        <el-form-item label="学号" prop="studentNo">
+          <el-input v-model="editForm.studentNo" placeholder="选填，平台内唯一" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="editForm.phone" placeholder="选填" />
+        </el-form-item>
+        <el-form-item label="邮箱" prop="email">
+          <el-input v-model="editForm.email" placeholder="选填" />
+        </el-form-item>
+        <el-form-item label="个人简介" prop="bio">
+          <el-input v-model="editForm.bio" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="选填" />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editLoading" @click="handleSaveProfile">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { getMyProfile, updateMyProfile, updatePassword } from '@/api/user'
+import { useUserStore } from '@/stores/user'
+
+const store = useUserStore()
+
+const loading = ref(false)
+const error = ref('')
+const user = ref(null)
+
+// 编辑资料
+const editVisible = ref(false)
+const editFormRef = ref()
+const editLoading = ref(false)
+const editForm = reactive({
+  nickname: '', avatar: '', college: '', studentNo: '', phone: '', email: '', bio: ''
+})
+
+// 修改密码
+const pwdFormRef = ref()
+const pwdLoading = ref(false)
+const pwdForm = reactive({ oldPassword: '', newPassword: '' })
+
+const editRules = {
+  nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
+  phone: [{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }],
+  email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }]
+}
+
+const pwdRules = {
+  oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '新密码长度为 6~20 位', trigger: 'blur' }
+  ]
+}
+
+const loadProfile = async () => {
+  loading.value = true
+  error.value = ''
+  try {
+    user.value = await getMyProfile()
+    // 同步到 store，导航栏昵称才能跟着变
+    store.userInfo = user.value
+  } catch (e) {
+    error.value = e.message || '加载个人资料失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+const openEdit = () => {
+  const u = user.value
+  Object.assign(editForm, {
+    nickname: u.nickname || '',
+    avatar: u.avatar || '',
+    college: u.college || '',
+    studentNo: u.studentNo || '',
+    phone: u.phone || '',
+    email: u.email || '',
+    bio: u.bio || ''
+  })
+  editVisible.value = true
+}
+
+const handleSaveProfile = async () => {
+  const valid = await editFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  editLoading.value = true
+  try {
+    const updated = await updateMyProfile(editForm)
+    user.value = updated
+    store.userInfo = updated
+    editVisible.value = false
+    ElMessage.success('资料已更新')
+  } catch (e) {
+    ElMessage.error(e.message || '保存失败')
+  } finally {
+    editLoading.value = false
+  }
+}
+
+const handleChangePassword = async () => {
+  const valid = await pwdFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  pwdLoading.value = true
+  try {
+    await updatePassword(pwdForm)
+    ElMessage.success('密码已修改')
+    resetPwdForm()
+  } catch (e) {
+    ElMessage.error(e.message || '修改失败')
+  } finally {
+    pwdLoading.value = false
+  }
+}
+
+const resetPwdForm = () => {
+  pwdForm.oldPassword = ''
+  pwdForm.newPassword = ''
+  pwdFormRef.value?.clearValidate()
+}
+
+onMounted(loadProfile)
+</script>
+
+<style scoped>
+.mt-16 {
+  margin-top: 16px;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.credit-score {
+  font-size: 18px;
+  font-weight: 600;
+  color: #e6a23c;
+}
+
+.credit-hint {
+  margin-left: 6px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.privacy-alert {
+  margin-top: 16px;
+}
+
+.pwd-form {
+  max-width: 460px;
+}
+</style>

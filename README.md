@@ -2,7 +2,7 @@
 
 面向高校学生的校园闲置物品交易平台，集成 **AI 商品智能审核**、**完整交易闭环**、**双向评价与信誉体系** 与 **管理员后台监管**。
 
-当前阶段：**P0 项目初始化与现状分析（已完成）**
+当前阶段：**P1 数据库设计与基础数据结构（已完成）**
 
 ---
 
@@ -12,13 +12,13 @@
 |---|---|---|
 | 后端语言 | Java | 17.0.12 |
 | 后端框架 | Spring Boot | 3.5.16 |
-| 持久层 | MyBatis | 3.0.5 |
+| 持久层 | MyBatis-Plus | 3.5.9（含 `mybatis-plus-jsqlparser` 3.5.9） |
 | 数据库 | MySQL (Docker) | 8.0.46 |
 | 构建工具 | Maven | 3.9.11（IDEA 内置） |
 | 前端框架 | Vue 3 + Vite | 3.5.x / 6.x |
 | UI / 状态 / 路由 | Element Plus / Pinia / Vue Router | 2.x / 2.x / 4.x |
 | HTTP 客户端 | Axios | 1.x |
-| 包管理器 | pnpm | 12.3.4 |
+| 包管理器 | npm | 10.9.7（pnpm 在本机不可用，见第四节） |
 
 **端口约定**
 
@@ -39,7 +39,7 @@
 > source scripts/dev-env.sh
 > ```
 
-### 1. 启动数据库
+### 1. 启动数据库并建表
 
 ```bash
 cd docker
@@ -51,6 +51,23 @@ docker compose up -d
 ```bash
 docker ps --filter name=campus-market-mysql
 ```
+
+然后建表并初始化基础分类（两个脚本都可重复执行，不会丢数据）：
+
+```bash
+mysql -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/schema.sql
+mysql -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/init_data.sql
+```
+
+预期：12 张表 + 44 条分类（10 个一级 + 34 个二级）。
+
+### 1.1 数据库一键自检
+
+```bash
+mysql --force -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/_probe_constraints.sql
+```
+
+该脚本故意触发全部唯一约束 / CHECK / 外键，验证它们真的生效，最后回滚不留数据。
 
 ### 2. 启动后端
 
@@ -82,6 +99,9 @@ npm run dev
 ├── backend/      # Spring Boot 工程（业务逻辑 / 接口 / 权限 / Agent 服务）
 ├── frontend/     # Vue 3 工程（页面 / 组件 / 状态管理 / API 调用）
 ├── database/     # 数据库结构、初始化 SQL、迁移脚本、测试数据
+│   ├── schema.sql                 # 12 张业务表建表（可重复执行）
+│   ├── init_data.sql              # 基础分类初始化（可重复执行）
+│   └── _probe_constraints.sql     # 约束自检探针（事务回滚，不落数据）
 ├── docker/       # MySQL 8 容器编排
 ├── docs/         # 需求 / 设计 / 接口 / 开发记录 / 测试记录
 │   ├── 项目现状分析报告.md

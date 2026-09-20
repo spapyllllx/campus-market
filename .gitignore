@@ -50,3 +50,6 @@ secrets/
 # ============ 测试产物 ============
 test-output/
 reports/
+
+# ============ WorkBuddy 工作区数据（非项目代码） ============
+.workbuddy/
