@@ -1,0 +1,40 @@
+server:
+  port: 8081
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: campus-market
+  datasource:
+    # 数据库为 docker/docker-compose.yml 起的独立 MySQL 8 容器，
+    # 宿主机端口 3308（3306 已被本机 Windows 服务版 MySQL 占用）
+    url: jdbc:mysql://127.0.0.1:3308/campus_market?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: "${DB_USERNAME:campus_app}"
+    password: "${DB_PASSWORD:Campus2026!App}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: campus-market-hikari
+      connection-timeout: 30000
+      maximum-pool-size: 10
+      minimum-idle: 2
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+mybatis:
+  # Mapper XML 统一放在 resources/mapper 下
+  mapper-locations: classpath*:mapper/**/*.xml
+  type-aliases-package: com.campus.market.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+logging:
+  level:
+    root: INFO
+    com.campus.market: DEBUG

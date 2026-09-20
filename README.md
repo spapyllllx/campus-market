@@ -1,0 +1,138 @@
+# 校园智能闲置物品交易与管理系统
+
+面向高校学生的校园闲置物品交易平台，集成 **AI 商品智能审核**、**完整交易闭环**、**双向评价与信誉体系** 与 **管理员后台监管**。
+
+当前阶段：**P0 项目初始化与现状分析（已完成）**
+
+---
+
+## 一、技术栈
+
+| 层次 | 选型 | 版本 |
+|---|---|---|
+| 后端语言 | Java | 17.0.12 |
+| 后端框架 | Spring Boot | 3.5.16 |
+| 持久层 | MyBatis | 3.0.5 |
+| 数据库 | MySQL (Docker) | 8.0.46 |
+| 构建工具 | Maven | 3.9.11（IDEA 内置） |
+| 前端框架 | Vue 3 + Vite | 3.5.x / 6.x |
+| UI / 状态 / 路由 | Element Plus / Pinia / Vue Router | 2.x / 2.x / 4.x |
+| HTTP 客户端 | Axios | 1.x |
+| 包管理器 | pnpm | 12.3.4 |
+
+**端口约定**
+
+| 服务 | 端口 |
+|---|---|
+| 前端 dev server | 5173 |
+| 后端 API | 8081（上下文 `/api`） |
+| MySQL | 3308（映射到容器 3306） |
+
+> MySQL 之所以用 3308：本机 3306 已被 Windows 服务版 MySQL 占用，3307 已被其他项目容器占用。
+
+---
+
+## 二、快速开始
+
+> ⚠️ 在本机开发请**先加载环境脚本**，它会处理三个环境陷阱（详见"四、环境说明"）：
+> ```bash
+> source scripts/dev-env.sh
+> ```
+
+### 1. 启动数据库
+
+```bash
+cd docker
+docker compose up -d
+```
+
+首次启动会自动创建库 `campus_market` 与账号 `campus_app`。等待 healthcheck 通过：
+
+```bash
+docker ps --filter name=campus-market-mysql
+```
+
+### 2. 启动后端
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+验证：`curl http://127.0.0.1:8081/api/health` 应返回 `{"status":"UP", ...}`
+
+### 3. 启动前端
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+访问 http://localhost:5173
+
+> **注意用 `localhost` 而不是 `127.0.0.1`**：Vite 6 默认绑定 IPv6 回环地址（`::1`），
+> `127.0.0.1:5173` 会连接失败。若必须走 IPv4，在 `vite.config.js` 的 `server` 中加 `host: '127.0.0.1'`。
+
+---
+
+## 三、目录结构
+
+```
+├── backend/      # Spring Boot 工程（业务逻辑 / 接口 / 权限 / Agent 服务）
+├── frontend/     # Vue 3 工程（页面 / 组件 / 状态管理 / API 调用）
+├── database/     # 数据库结构、初始化 SQL、迁移脚本、测试数据
+├── docker/       # MySQL 8 容器编排
+├── docs/         # 需求 / 设计 / 接口 / 开发记录 / 测试记录
+│   ├── 项目现状分析报告.md
+│   ├── 开发总计划.md
+│   ├── 项目纪要.md
+│   └── 接口契约.md
+└── scripts/      # 本机开发环境脚本
+```
+
+---
+
+## 四、环境说明（本机踩坑记录）
+
+在 Windows + Git Bash 环境下开发本项目，有四个必须绕开的坑，已全部封装在 `scripts/dev-env.sh` 中：
+
+1. **Git Bash 的 PATH 缺 coreutils** → `grep / sed / dirname` 全部 `command not found`，脚本静默失败。
+2. **PATH 中默认 java 是 1.8**，而 Spring Boot 3.x 要求 Java 17+。
+3. **Maven 未独立安装**：只能用 IDEA 内置的 maven3，但其 `mvn` 启动脚本在含空格的路径下会被 Git Bash 路径转换破坏，报 `ClassNotFoundException`；脚本改为直接用 java 调用 `plexus-classworlds` 启动器绕过。
+4. **`SERVER__PORT` 环境变量会覆盖 `server.port`**：Spring Boot 属性优先级为 *环境变量 > application.yml*，若不清除会导致后端抢占错误端口。脚本已 `unset SERVER__PORT`。
+5. **前端统一使用 npm（不要用 pnpm）**：本机 pnpm 有两个硬伤 —— ① 全局 store 写入被系统拒绝
+   （`Failed to write cafs ... 拒绝访问 os error 5`）；② 它用符号链接组织 `node_modules`，
+   本机建 symlink 失败会**退化成空目录**，导致 `.bin` 整个缺失、`pnpm dev` 报 “vite 不是内部或外部命令”。
+   npm 生成 `.cmd` shim、不依赖 symlink，实测可用。
+6. **本机设置了 `http_proxy` 等代理环境变量**（`127.0.0.1:<漂移端口>`）：用 `curl` 测本机服务会拿到假的
+   **502**（请求被送去代理）。测试本地服务务必 `curl --noproxy '*' http://localhost:<端口>`。
+
+> 以上陷阱 1~4 已封装在 `scripts/dev-env.sh`，开发前先执行 `source scripts/dev-env.sh`。
+
+---
+
+## 五、文档索引
+
+| 文档 | 用途 |
+|---|---|
+| `docs/项目现状分析报告.md` | P0 现状扫描结论（结构、技术栈、缺口、风险） |
+| `docs/开发总计划.md` | P0~P17 阶段计划、业务规则、AI 使用原则、验收标准 |
+| `docs/项目纪要.md` | 滚动更新的阶段纪要（每完成一个 P 阶段必须更新） |
+| `docs/接口契约.md` | 公共契约（API / 状态枚举 / Agent 输出格式 / 数据字典） |
+
+> 新开对话时建议先读取 `docs/项目纪要.md` 与 `docs/接口契约.md` 恢复上下文。
+> 若文档与实际代码冲突，**以代码为准**并更新文档。
+
+---
+
+## 六、Git 分支约定
+
+| 分支 | 用途 |
+|---|---|
+| `main` | 稳定主线，仅合并已完成并通过测试的阶段成果 |
+| `develop` | 日常集成分支 |
+| `feature/<阶段>-<模块>` | 功能开发分支，例如 `feature/P2-user-auth` |
+| `fix/<问题描述>` | 缺陷修复分支 |
+
+**纪律**：禁止擅自执行 `git reset --hard`、`git clean`、强制覆盖、强制 push 或删除他人分支。

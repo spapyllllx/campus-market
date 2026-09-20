@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# ============================================================================
+# 校园闲置交易平台 - 本机开发环境初始化脚本
+#
+# 用途：source 本脚本后，即可在当前 Git Bash 会话中获得可用的 git / mvn / node / pnpm。
+#
+# 为什么需要它（本机实测踩坑）：
+#   1. Git Bash 的默认 PATH 里缺少 coreutils（grep/sed/dirname/mktemp 全部 command not found），
+#      导致各类 shell 脚本（含 mvn）静默失败。
+#   2. PATH 里默认的 java 是 1.8，而 Spring Boot 3.x 要求 Java 17+，必须显式切到 JDK 17。
+#   3. Maven 没有独立安装，只能用 IDEA 内置的 maven3；但它的 mvn 启动脚本在含空格的
+#      目录下会被 Git Bash 路径转换破坏，报 ClassNotFoundException: classworlds.launcher。
+#      → 这里绕开脚本，直接用 java 调用 plexus-classworlds 启动器。
+#
+# 用法：
+#   source scripts/dev-env.sh            # 加载环境
+#   cd backend && mvn spring-boot:run    # 启动后端
+# ============================================================================
+
+# --- 1. 补齐 coreutils ---
+_PORTABLE_GIT="/c/Users/spapy/.workbuddy/binaries/PortableGit/versions/1.2.0/usr/bin"
+if [ -d "$_PORTABLE_GIT" ]; then
+  case ":$PATH:" in
+    *":$_PORTABLE_GIT:"*) ;;                    # 已在 PATH 中，不重复添加
+    *) export PATH="$_PORTABLE_GIT:$PATH" ;;
+  esac
+fi
+
+# --- 2. 切换到 JDK 17（Spring Boot 3.x 要求） ---
+export JAVA_HOME="C:\\Program Files\\Java\\jdk-17"
+export PATH="C:\\Program Files\\Java\\jdk-17\\bin:$PATH"
+
+# --- 2.1 清除会污染 Spring Boot 配置的环境变量 ---
+# 本机的 Agent 终端注入了 SERVER__PORT=9983（那是 WorkBuddy 自身服务在用的端口）。
+# Spring Boot 的属性优先级：命令行参数 > Java 系统属性 > 【操作系统环境变量】> application.yml
+# 环境变量排在 application.yml 之前，因此 SERVER__PORT 会静默吃掉 yml 里的 server.port，
+# 导致后端试图占用 9983 而报 "Port 9983 was already in use"。
+# 注意：本项目的 server.port 一律以 backend/src/main/resources/application.yml 为准。
+unset SERVER__PORT
+unset server__port
+
+# --- 3. Maven：使用 IDEA 内置 maven3 ---
+export MVN_HOME="C:\\Program Files\\JetBrains\\IntelliJ IDEA 2025.3.4\\plugins\\maven\\lib\\maven3"
+
+mvn() {
+  # multiModuleProjectDirectory 必须是 Windows 原生路径
+  local _dir
+  _dir="$(cygpath -w "$PWD")"
+  "C:\\Program Files\\Java\\jdk-17\\bin\\java.exe" \
+    -cp "$MVN_HOME\\boot\\plexus-classworlds-2.9.0.jar" \
+    "-Dclassworlds.conf=$MVN_HOME\\bin\\m2.conf" \
+    "-Dmaven.home=$MVN_HOME" \
+    "-Dmaven.multiModuleProjectDirectory=$_dir" \
+    org.codehaus.plexus.classworlds.launcher.Launcher "$@"
+}
+export -f mvn
+
+# --- 4. MySQL 客户端（本机 MySQL Server 8.0，端口 3306） ---
+MYSQL_BIN="C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin"
+if [ -d "$MYSQL_BIN" ]; then
+  case ":$PATH:" in
+    *":$MYSQL_BIN:"*) ;;
+    *) export PATH="$MYSQL_BIN:$PATH" ;;
+  esac
+fi
+
+echo "[dev-env] JAVA_HOME=$JAVA_HOME"
+echo "[dev-env] java: $(java -version 2>&1 | head -1)"
+echo "[dev-env] mvn : $(mvn -v 2>&1 | head -1)"
+echo "[dev-env] pnpm: $(pnpm -v 2>&1 | head -1)"

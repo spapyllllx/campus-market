@@ -1,0 +1,49 @@
+# ============================================================================
+# 校园闲置交易平台 - 数据库容器（MySQL 8.0）
+#
+# 设计说明 / 踩坑规避：
+#   1. 顶层 name 写死为 campus-market-db  —— COMPOSE 缺省 project 名取自目录名，
+#      同目录若存在多套 compose 文件会共用 project，`down -v` 会误删其他项目的容器。
+#   2. 宿主机端口用 3308 而非 3306  —— 3306 已被本机 Windows 服务版 MySQL 8.0 占用，
+#      3307 已被其他项目容器占用。
+#   3. 不挂载任何来自 Windows 的配置文件/初始化脚本 ——
+#      MySQL 官方镜像会忽略 world-writable 的配置文件；且 docker-entrypoint-initdb.d
+#      下的 .sh 从 Windows 挂载时权限恒为 0777，镜像会 fork 执行而非 source，
+#      导致内部 docker_process_sql 函数不在作用域，种子数据静默丢失。
+#      ⇒ 因此字符集/排序规则一律走 command 参数，初始化 SQL 由 P1 阶段显式执行。
+#   4. 密码中避免使用 '$' 符号 —— compose 会对 ${...} 做变量插值，$ 需写成 $$ 才安全。
+# ============================================================================
+
+name: campus-market-db
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: campus-market-mysql
+    restart: unless-stopped
+    ports:
+      - "3308:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "Root2026!Campus"
+      MYSQL_DATABASE: "campus_market"
+      MYSQL_USER: "campus_app"
+      MYSQL_PASSWORD: "Campus2026!App"
+      TZ: "Asia/Shanghai"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --lower_case_table_names=1
+      - --max_connections=200
+    volumes:
+      # 使用 Docker 托管的命名卷，避免 Windows 文件系统权限与性能问题
+      - campus_market_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pRoot2026!Campus"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+volumes:
+  campus_market_data:

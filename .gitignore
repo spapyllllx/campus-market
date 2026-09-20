@@ -1,0 +1,52 @@
+# ============ Git / 系统 ============
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============ 后端 Java / Maven ============
+backend/target/
+backend/*/target/
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+# IDEA 与 Eclipse 各有独立的处理方式，见下方 IDE 段
+
+# ============ 前端 Node ============
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.pnpm-store/
+frontend/dist-ssr/
+frontend/coverage/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ============ IDE ============
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+bin/
+
+# ============ 环境变量 / 密钥 ============
+.env
+.env.*
+!.env.example
+*-local.yml
+*-local.yaml
+secrets/
+
+# ============ 测试产物 ============
+test-output/
+reports/
