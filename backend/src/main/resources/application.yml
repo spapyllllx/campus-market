@@ -14,7 +14,12 @@ spring:
     #    （P1 首次真正执行 SQL 时才暴露出来的 P0 遗留隐患）。
     url: jdbc:mysql://127.0.0.1:3308/campus_market?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: "${DB_USERNAME:campus_app}"
-    password: "${DB_PASSWORD:Campus2026!App}"
+    # 口令不再写兜底默认值（P2 收尾整改）：默认值会随代码一起入库，等于把口令公开。
+    # 本机真实口令放在 docker/.env（已被 .gitignore 忽略），
+    # `source scripts/dev-env.sh` 会自动加载它 —— 而 mvn 本身就是该脚本提供的函数，
+    # 所以"先 source 再启动"这一步在本项目本来就必须做，这里不引入额外的操作步骤。
+    # 若未设置，启动会直接报 Could not resolve placeholder 'DB_PASSWORD'，属于期望的快速失败。
+    password: "${DB_PASSWORD}"
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       pool-name: campus-market-hikari
@@ -49,11 +54,12 @@ mybatis-plus:
 # ---- P2：认证鉴权 ----
 campus:
   jwt:
-    # ⚠️ 密钥不硬编码在 Java 代码里：默认仅为「本地开发用」，生产/演示前必须换成随机值。
-    #    覆盖方式：环境变量 JWT_SECRET，或启动参数 --campus.jwt.secret=xxx
+    # ⚠️ 密钥已不再写兜底默认值（P2 收尾整改）：默认值会随代码入库，等于把签名密钥公开，
+    #    拿到它就能伪造管理员令牌 —— 比数据库口令更严重。
+    #    真实值放在 docker/.env（已被 .gitignore 忽略），由 `source scripts/dev-env.sh` 自动加载。
     #    HMAC 要求密钥 ≥ 32 字节（256 bit），太短 JwtTokenProvider 启动时会直接报错。
     #    具体用 HS256/384/512 由 jjwt 按密钥长度自动选择。
-    secret: "${JWT_SECRET:campus-market-local-dev-secret-please-change-me-32bytes}"
+    secret: "${JWT_SECRET}"
     # 令牌有效期（小时）
     expiration-hours: "${JWT_EXPIRATION_HOURS:24}"
     # 请求头名称：Authorization: Bearer <token>
@@ -62,7 +68,8 @@ campus:
   # 管理员初始账号（启动时若不存在则自动创建，已存在则不改动任何字段）
   admin:
     username: "${CAMPUS_ADMIN_USERNAME:admin}"
-    password: "${CAMPUS_ADMIN_PASSWORD:Admin@123}"
+    # 同上：初始账号口令也不再入库，见 docker/.env
+    password: "${CAMPUS_ADMIN_PASSWORD}"
     nickname: "${CAMPUS_ADMIN_NICKNAME:平台管理员}"
 
 logging:

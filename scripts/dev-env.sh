@@ -64,7 +64,34 @@ if [ -d "$MYSQL_BIN" ]; then
   esac
 fi
 
+# --- 5. 加载本机私有配置（数据库口令等，不入库） ---
+# 口令原先硬编码在 docker/docker-compose.yml 与 application.yml 里，会随代码入库。
+# 现在统一收到 docker/.env（已被 .gitignore 忽略），由本脚本自动加载并 export，
+# 因此"source scripts/dev-env.sh 之后再启动"这个既有流程完全不变。
+#
+# 注意两个坑：
+#   1. 用 sed 去掉行尾 \r —— .env 若被 Windows 记事本等工具存成 CRLF，
+#      口令会变成 "<口令>\r"，MySQL 报的还是普通的 Access denied，
+#      极难联想到是换行符问题。
+#   2. 用 process substitution 而不是 .  "$file"，就是为了让上面的清洗生效。
+_DEV_ENV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEV_ENV_FILE="$_DEV_ENV_ROOT/docker/.env"
+if [ -f "$DEV_ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . <(sed 's/\r$//' "$DEV_ENV_FILE")
+  set +a
+  _DEV_ENV_LOADED="yes"
+else
+  _DEV_ENV_LOADED="no (缺失: docker/.env)"
+  echo "[dev-env] ⚠️  未找到 docker/.env，数据库口令等本机配置未加载。"
+  echo "[dev-env] ⚠️  请先执行：cp docker/.env.example docker/.env  并填写真实口令。"
+fi
+unset _DEV_ENV_ROOT
+
 echo "[dev-env] JAVA_HOME=$JAVA_HOME"
 echo "[dev-env] java: $(java -version 2>&1 | head -1)"
 echo "[dev-env] mvn : $(mvn -v 2>&1 | head -1)"
 echo "[dev-env] pnpm: $(pnpm -v 2>&1 | head -1)"
+echo "[dev-env] docker/.env: $_DEV_ENV_LOADED"
+echo "[dev-env] DB_USERNAME=${DB_USERNAME:-<未设置>}  DB_PASSWORD=${DB_PASSWORD:+<已设置>}"

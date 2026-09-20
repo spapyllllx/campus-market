@@ -30,27 +30,25 @@ public class JwtTokenProvider {
      */
     private static final int MIN_SECRET_BYTES = 32;
 
-    /** 与 application.yml 中默认值保持一致，用于识别"还在用开发默认密钥" */
-    private static final String DEFAULT_SECRET_HINT = "campus-market-local-dev-secret";
-
     private final JwtProperties jwtProperties;
 
     private SecretKey secretKey;
 
     @PostConstruct
     public void init() {
-        byte[] keyBytes = jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8);
+        String secret = jwtProperties.getSecret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT 密钥未配置：请在 docker/.env 中设置 JWT_SECRET（参考 docker/.env.example），"
+                    + "然后先 source scripts/dev-env.sh 再启动。");
+        }
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < MIN_SECRET_BYTES) {
             throw new IllegalStateException(
                     "JWT 密钥过短：HS256 要求至少 " + MIN_SECRET_BYTES + " 字节，当前只有 " + keyBytes.length + " 字节。"
                     + "请通过环境变量 JWT_SECRET 或 campus.jwt.secret 配置更长的密钥。");
         }
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
-
-        if (jwtProperties.getSecret().contains(DEFAULT_SECRET_HINT)) {
-            log.warn("[security] 当前仍在使用的 JWT 是开发默认密钥，任何拿到源码的人都能伪造管理员令牌；"
-                    + "正式演示/部署前请用环境变量 JWT_SECRET 覆盖。");
-        }
     }
 
     /** 令牌有效期（毫秒），供登录接口回传给前端 */

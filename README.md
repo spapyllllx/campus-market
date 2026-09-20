@@ -39,6 +39,18 @@
 > source scripts/dev-env.sh
 > ```
 
+### 0. 准备本机私有配置（首次必做）
+
+数据库口令等敏感值**不写在代码里**，统一放在 `docker/.env`（已被 git 忽略，不会入库）：
+
+```bash
+cp docker/.env.example docker/.env
+# 然后编辑 docker/.env，填入真实口令
+```
+
+`source scripts/dev-env.sh` 会自动加载并导出该文件的变量，因此后续步骤无需额外操作。
+若忘记这一步，后端启动时会直接中止并提示创建方式；`docker compose` 也会明确报错，不会静默使用默认口令。
+
 ### 1. 启动数据库并建表
 
 ```bash
@@ -103,6 +115,9 @@ npm run dev
 │   ├── init_data.sql              # 基础分类初始化（可重复执行）
 │   └── _probe_constraints.sql     # 约束自检探针（事务回滚，不落数据）
 ├── docker/       # MySQL 8 容器编排
+│   ├── docker-compose.yml         # 口令一律从环境变量读取，不硬编码
+│   ├── .env.example               # 本机私有配置模板（入库）
+│   └── .env                       # 真实口令（已被 .gitignore 忽略，不入库）
 ├── docs/         # 需求 / 设计 / 接口 / 开发记录 / 测试记录
 │   ├── 项目现状分析报告.md
 │   ├── 开发总计划.md
@@ -127,8 +142,20 @@ npm run dev
    npm 生成 `.cmd` shim、不依赖 symlink，实测可用。
 6. **本机设置了 `http_proxy` 等代理环境变量**（`127.0.0.1:<漂移端口>`）：用 `curl` 测本机服务会拿到假的
    **502**（请求被送去代理）。测试本地服务务必 `curl --noproxy '*' http://localhost:<端口>`。
+7. **口令曾经硬编码在 `docker-compose.yml` 与 `application.yml`，会随代码入库**（P2 收尾已整改）：
+   现统一走 `docker/.env`（不入库）+ 环境变量插值，缺变量时 compose 与后端都会**明确报错停下**。
+   整改时实测到一个反直觉行为，值得记住：**Spring Boot 默认忽略"解析不到的占位符"**——
+   `${DB_PASSWORD}` 取不到值时不会报错，而是把字面量 `"${DB_PASSWORD}"` 当成口令发给 MySQL，
+   日志里只留下 `Access denied ... (using password: YES)`，看起来完全像"口令填错了"。
+   判据：`using password: YES` = 发了非空口令（很可能是那个字面量）；`NO` = 口令是空串。
+   因此启动类里加了显式前置校验，不对的环境变量会直接中止并给出修复指引。
+8. **`.env` 里的口令用单引号包住**：口令含 `!`，在交互式 Git Bash 中会被历史展开（history expansion）
+   吃掉报 `event not found`；单引号可彻底避免（bash 与 docker compose 都会自动去掉引号）。
+   另外 `dev-env.sh` 用 `sed 's/\r$//'` 清洗后再加载，避免文件被存成 CRLF 时口令尾部多出 `\r`
+   （MySQL 只会报普通的 `Access denied`，几乎不可能联想到换行符）。
 
 > 以上陷阱 1~4 已封装在 `scripts/dev-env.sh`，开发前先执行 `source scripts/dev-env.sh`。
+> 陷阱 7 的口令配置见"二、快速开始 · 第 0 步"。
 
 ---
 

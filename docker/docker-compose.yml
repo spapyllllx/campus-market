@@ -12,6 +12,11 @@
 #      导致内部 docker_process_sql 函数不在作用域，种子数据静默丢失。
 #      ⇒ 因此字符集/排序规则一律走 command 参数，初始化 SQL 由 P1 阶段显式执行。
 #   4. 密码中避免使用 '$' 符号 —— compose 会对 ${...} 做变量插值，$ 需写成 $$ 才安全。
+#   5. 口令不再硬编码在本文件里（P2 收尾整改）——
+#      改从 docker/.env 读取，该文件已被 .gitignore 忽略、不入库；
+#      模板见 docker/.env.example。缺少变量时 compose 会直接报错停下，
+#      避免"静默用了某个默认口令"这种最难排查的情况。
+#      ⚠️ 首次使用请先执行：cp docker/.env.example docker/.env  然后填写真实口令。
 # ============================================================================
 
 name: campus-market-db
@@ -22,12 +27,12 @@ services:
     container_name: campus-market-mysql
     restart: unless-stopped
     ports:
-      - "3308:3306"
+      - "${MYSQL_PORT:-3308}:3306"
     environment:
-      MYSQL_ROOT_PASSWORD: "Root2026!Campus"
-      MYSQL_DATABASE: "campus_market"
-      MYSQL_USER: "campus_app"
-      MYSQL_PASSWORD: "Campus2026!App"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?required (see docker/.env.example)}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-campus_market}"
+      MYSQL_USER: "${MYSQL_USER:-campus_app}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?required (see docker/.env.example)}"
       TZ: "Asia/Shanghai"
     command:
       - --character-set-server=utf8mb4
@@ -39,7 +44,7 @@ services:
       # 使用 Docker 托管的命名卷，避免 Windows 文件系统权限与性能问题
       - campus_market_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pRoot2026!Campus"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:?required (see docker/.env.example)}"]
       interval: 10s
       timeout: 5s
       retries: 12
