@@ -79,6 +79,19 @@ public class GlobalExceptionHandler {
                 .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), "请求体格式不正确"));
     }
 
+    /**
+     * 查询参数类型不匹配 —— 典型场景：{@code ?status=NOT_A_STATUS} 传了非法枚举值。
+     * 不加这一条会被兜底处理器当成未知异常记 ERROR 堆栈并返回 500，
+     * 但它分明是调用方参数问题，应该是 400。
+     */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Result<Void>> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e) {
+        String message = "参数 " + e.getName() + " 的值不合法";
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), message));
+    }
+
     /** 兜底：任何没预料到的异常，记完整堆栈，对外只给一句通用提示（不泄露内部细节） */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleException(Exception e, HttpServletRequest request) {

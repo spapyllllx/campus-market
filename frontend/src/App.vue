@@ -13,8 +13,9 @@
         <el-menu-item index="/register">注册</el-menu-item>
       </template>
 
-      <!-- 已登录：个人中心 + 退出 -->
+      <!-- 已登录：发布入口 + 个人中心 + 退出 -->
       <template v-else>
+        <el-menu-item index="/publish">发布闲置</el-menu-item>
         <el-menu-item index="/profile">个人中心</el-menu-item>
         <el-sub-menu index="user">
           <template #title>
@@ -24,6 +25,7 @@
             </span>
           </template>
           <el-menu-item index="/profile">我的资料</el-menu-item>
+          <el-menu-item v-if="store.isAdmin" index="/admin/categories">分类管理</el-menu-item>
           <el-menu-item @click="handleLogout">退出登录</el-menu-item>
         </el-sub-menu>
       </template>

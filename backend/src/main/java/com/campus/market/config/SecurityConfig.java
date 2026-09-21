@@ -67,6 +67,17 @@ public class SecurityConfig {
             "/auth/login"
     };
 
+    /**
+     * 按方法放行的公开只读接口（P3 起引入）：
+     * 公开分类树 —— 游客浏览市场、按分类筛选都需要它。
+     * 注意只放行 GET：写操作在 {@code /admin/categories}，受管理员角色保护。
+     * 用方法级放行而不是塞进 {@link #WHITELIST}（那会连 POST/DELETE 一起放），
+     * 保持"默认拒绝"原则。
+     */
+    public static final String[] PUBLIC_GET = {
+            "/categories/tree"
+    };
+
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final ObjectMapper objectMapper;
 
@@ -83,6 +94,8 @@ public class SecurityConfig {
                         // 跨域预检请求直接放行，否则 OPTIONS 会被 401 拦掉导致浏览器报 CORS 错误
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(WHITELIST).permitAll()
+                        // P3：公开只读接口按方法放行（游客浏览市场需要公开分类树）
+                        .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         // 管理员接口统一前缀。hasRole 会自动补 ROLE_ 前缀
                         .requestMatchers("/admin/**").hasRole(UserRole.ADMIN.name())
                         .anyRequest().authenticated())
