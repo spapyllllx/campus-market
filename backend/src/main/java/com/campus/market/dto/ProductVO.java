@@ -10,10 +10,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 商品视图对象 —— P3 基础骨架版。
+ * 商品视图对象 —— P3 基础骨架版，P5 补齐详情页需要的卖家信誉分。
  *
- * <p>联表补充字段：categoryName（列表与详情都要）、sellerNickname（详情页展示卖家）。
- * 卖家信誉分在 P5 商品详情页实装时补充，此处不预留半成品字段。
+ * <p>联表补充字段：categoryName（列表与详情都要）、sellerNickname / sellerCreditScore（仅详情页）。
  *
  * <p>状态一律同时给 status（枚举原值）与 statusLabel（中文文案），
  * 前端禁止自行翻译枚举（总指令第二十七条）。
@@ -50,6 +49,12 @@ public class ProductVO {
 
     private String coverImage;
 
+    /**
+     * 相册图片（详情接口填充；列表接口用 {@code coverImage} 即可，不联查避免 N+1）。
+     * 恒为数组（无图时 {@code []}），前端不必判 null。
+     */
+    private java.util.List<ProductImageVO> images = new java.util.ArrayList<>();
+
     private ProductStatus status;
 
     private String statusLabel;
@@ -62,6 +67,15 @@ public class ProductVO {
 
     /** 卖家昵称（详情联查） */
     private String sellerNickname;
+
+    /**
+     * 卖家信誉分（详情联查，来自 {@code user_credit}）—— P5 新增。
+     *
+     * <p>买家判断"要不要和这个人交易"的关键依据，属于公开信息
+     * （与 {@code UserPublicVO#creditScore} 同一口径，不含手机号/邮箱等隐私字段）。
+     * 卖家没有 {@code user_credit} 记录时为 {@code null}，前端显示 "-"。
+     */
+    private Integer sellerCreditScore;
 
     private LocalDateTime createTime;
 

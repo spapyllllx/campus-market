@@ -68,14 +68,43 @@ public class SecurityConfig {
     };
 
     /**
-     * 按方法放行的公开只读接口（P3 起引入）：
-     * 公开分类树 —— 游客浏览市场、按分类筛选都需要它。
-     * 注意只放行 GET：写操作在 {@code /admin/categories}，受管理员角色保护。
-     * 用方法级放行而不是塞进 {@link #WHITELIST}（那会连 POST/DELETE 一起放），
-     * 保持"默认拒绝"原则。
+     * 按方法放行的公开只读接口（P3 起引入，P5 扩展）：
+     * <ul>
+     *   <li>公开分类树 —— 游客浏览市场、按分类筛选都需要它；</li>
+     *   <li>上传的图片（P4 新增）—— 商品图必须能被匿名访客的 &lt;img&gt; 直接加载，
+     *       否则 P5 公开市场里所有商品图都会变成 401 破图。
+     *       路径写 {@code /uploads/**}（不含 context-path），对外即 {@code /api/uploads/**}；</li>
+     *   <li><b>公开商品市场（P5 新增）</b>—— 商品广场与在售商品详情必须游客可见，
+     *       否则总指令第五条的业务闭环（"浏览商品 → 搜索 → 查看详情 → …"）第一步就要求登录。</li>
+     * </ul>
+     * 注意都只放行 GET：写操作在 {@code /admin/categories} 与登录态下的 {@code /products/**}，
+     * 分开用方法级放行而不是塞进 {@link #WHITELIST}（那会连 POST/DELETE 一起放），保持"默认拒绝"原则。
+     *
+     * <p><b>⚠️ {@code /products/{id}} 的顺序陷阱（P5 踩坑点，务必保留本注释）：</b>
+     * 路径变量 {@code {id}} 匹配<b>任意单个路径段</b>，所以字面量路径 {@code /products/my}
+     * 同样会被它命中。若不处理，{@code GET /products/my}（我的商品）会被当成"公开商品详情"放行 ——
+     * 虽然服务层还会兜底（{@code listMy} 内部取当前用户会抛 401），
+     * 但那是"靠运气才对"，一旦将来给它加了游客分支就会静默泄露。
+     * 因此这里把这几条同形态的私有接口放进 {@link #PRIVATE_GET}，
+     * 并且<b>在过滤链里排在 {@code PUBLIC_GET} 之前</b>（Spring Security 的匹配是"先命中先生效"）。
+     * <b>调整下面两条 requestMatchers 的顺序会让"我的商品"变成公开接口。</b>
      */
     public static final String[] PUBLIC_GET = {
-            "/categories/tree"
+            "/categories/tree",
+            "/uploads/**",
+            "/products",
+            "/products/{id}"
+    };
+
+    /**
+     * 路径形态与 {@link #PUBLIC_GET} 相同、但必须保持"需登录"的 GET 接口（P5 新增）。
+     * <b>必须声明在 {@code PUBLIC_GET} 之前</b>，原因见上。
+     * （{@code /products/my/stats} 其实有两段、不会被 {@code /products/{id}} 命中，
+     * 一并列在这里是为了让"我的商品系列都是私有"这件事一眼可见，而不是靠数路径段数推导。）
+     */
+    public static final String[] PRIVATE_GET = {
+            "/products/my",
+            "/products/my/stats"
     };
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -94,7 +123,11 @@ public class SecurityConfig {
                         // 跨域预检请求直接放行，否则 OPTIONS 会被 401 拦掉导致浏览器报 CORS 错误
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(WHITELIST).permitAll()
+                        // P5：这几条与 /products/{id} 同形态但必须私有，必须先于公开规则声明。
+                        // 「先命中先生效」——顺序反过来就等于把"我的商品"放成了公开接口。
+                        .requestMatchers(HttpMethod.GET, PRIVATE_GET).authenticated()
                         // P3：公开只读接口按方法放行（游客浏览市场需要公开分类树）
+                        // P5：新增公开商品市场（商品广场与在售详情）
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         // 管理员接口统一前缀。hasRole 会自动补 ROLE_ 前缀
                         .requestMatchers("/admin/**").hasRole(UserRole.ADMIN.name())

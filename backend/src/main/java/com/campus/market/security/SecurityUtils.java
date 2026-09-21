@@ -48,6 +48,34 @@ public final class SecurityUtils {
         return getCurrentLoginUser().getUserId();
     }
 
+    /**
+     * 取当前登录主体，<b>未登录返回 null 而不抛异常</b>（P5 新增）。
+     *
+     * <p>为什么需要它：P5 起公开商品接口允许<b>游客</b>访问
+     * （{@code GET /products}、在售商品的 {@code GET /products/{id}}），
+     * 但同一个方法里还要判断"访问者是不是卖家本人"（本人访问不计浏览量、
+     * 且能看到自己的非公开商品）。
+     *
+     * <p>如果直接用 {@link #getCurrentUserId()}，游客访问会先被 401 拦掉；
+     * 如果在 Controller 里用 {@code try/catch} 兜，
+     * 就又把"未登录"和"认证出错"混成了一个分支。
+     * 把这件事收口在这里，语义最清楚：<b>有没有身份，和有没有权限，是两件事。</b>
+     */
+    public static LoginUser getCurrentLoginUserOrNull() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof LoginUser loginUser)) {
+            return null;
+        }
+        return loginUser;
+    }
+
+    /** 取当前登录用户ID，未登录返回 null（配合 {@link #getCurrentLoginUserOrNull()} 使用） */
+    public static Long getCurrentUserIdOrNull() {
+        LoginUser loginUser = getCurrentLoginUserOrNull();
+        return loginUser == null ? null : loginUser.getUserId();
+    }
+
     /** 当前是否为管理员。用于"管理员看全部、普通用户看自己"这类分支 */
     public static boolean isAdmin() {
         LoginUser loginUser = getCurrentLoginUser();

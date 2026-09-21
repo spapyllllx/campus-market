@@ -39,8 +39,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li><b>非管理员不能建分类</b> → {@link #nonAdminCannotCreateCategory}</li>
  * </ol>
  *
- * <p>另覆盖商品基础骨架链路：发布(草稿) → 我的列表 → 详情 → 编辑 → 删除，
+ * <p>另覆盖商品基础链路：发布(待审核) → 我的列表 → 详情 → 编辑 → 删除，
  * 以及越权防护（他人商品 403）与非法分类（不存在 / 停用）校验。
+ *
+ * <p><b>P4 同步说明</b>：商品发布落地状态由 P3 的 {@code DRAFT} 改为 {@code PENDING_REVIEW}
+ * （P4 任务书 + 项目负责人确认），故本类中"创建即草稿"的断言已同步更新。
  *
  * <p>前提：MySQL 容器在 3308 运行，schema.sql 与 init_data.sql 已执行。
  * 测试数据统一 p3t_ 前缀，@AfterAll 物理清理，不留脏数据。
@@ -213,17 +216,17 @@ class CategoryProductTest {
                 "停用分类应在管理员树可见");
     }
 
-    // ------------------------------------------------------------------ ⑤ 商品草稿 CRUD 全链路
+    // ------------------------------------------------------------------ ⑤ 商品 CRUD 全链路
 
     @Test
     @Order(5)
-    void productDraftCrudFlow() {
+    void productCrudFlow() {
         // 详情：本人可见，带分类名与状态文案
         ResponseEntity<Map> detail = get("/products/" + productAId, tokenA);
         assertEquals(HttpStatus.OK, detail.getStatusCode());
         Map<?, ?> vo = asMap(data(detail));
-        assertEquals("DRAFT", vo.get("status"), "P3 发布的商品一律为草稿");
-        assertEquals("草稿", vo.get("statusLabel"), "状态必须带中文文案");
+        assertEquals("PENDING_REVIEW", vo.get("status"), "P4 起发布的商品一律进入待审核");
+        assertEquals("待审核", vo.get("statusLabel"), "状态必须带中文文案");
         assertEquals(userA + "_nick", vo.get("sellerNickname"), "详情应带卖家昵称");
         assertNotNull(vo.get("categoryName"), "详情应带分类名");
 

@@ -80,6 +80,39 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 上传文件超过大小上限（P4 新增）。
+     *
+     * <p>这条<b>必须显式处理</b>：上限由 {@code spring.servlet.multipart.max-file-size} 在
+     * Servlet 层拦截，异常在进入业务代码之前就抛出了，服务层的 size 校验根本没机会执行。
+     * 不写这条的话，用户传一张 6MB 的图会收到 500「服务器内部错误」，
+     * 而真实原因（图片太大）对用户是完全不可见的。
+     *
+     * <p>注意本异常继承自 {@code MultipartException}，Spring 会优先匹配更具体的这一个。
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Result<Void>> handleMaxUploadSize(
+            org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), "图片大小超过限制（单张最大 5MB）"));
+    }
+
+    /** multipart 请求体本身不合法（缺 boundary、Content-Type 不是 multipart 等） */
+    @ExceptionHandler(org.springframework.web.multipart.MultipartException.class)
+    public ResponseEntity<Result<Void>> handleMultipart(
+            org.springframework.web.multipart.MultipartException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), "上传请求格式不正确，请重新选择图片"));
+    }
+
+    /** multipart 请求里缺少必需的 part（例如没带 file 字段）。不处理会漏到 500 */
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    public ResponseEntity<Result<Void>> handleMissingPart(
+            org.springframework.web.multipart.support.MissingServletRequestPartException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), "缺少上传文件：" + e.getRequestPartName()));
+    }
+
+    /**
      * 查询参数类型不匹配 —— 典型场景：{@code ?status=NOT_A_STATUS} 传了非法枚举值。
      * 不加这一条会被兜底处理器当成未知异常记 ERROR 堆栈并返回 500，
      * 但它分明是调用方参数问题，应该是 400。
@@ -90,6 +123,23 @@ public class GlobalExceptionHandler {
         String message = "参数 " + e.getName() + " 的值不合法";
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Result.fail(ResultCode.PARAM_ERROR.getCode(), message));
+    }
+
+    /**
+     * 路径不存在（P4 新增）。
+     *
+     * <p>Spring 6.1 起，任何匹配不到处理器（也没有对应静态资源）的请求都会抛
+     * {@code NoResourceFoundException}。不加这条会被下面的兜底处理器接住，
+     * 结果是"访问一个不存在的地址"返回 <b>500 + 一条 ERROR 堆栈</b>——
+     * 既与接口契约 7.9「路径不存在 → 404」不符，也会把真正的系统故障淹没在噪音里。
+     * P4 新增静态资源映射（/uploads/**）后这条才显形：请求一张不存在的图片同样命中它。
+     */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Result<Void>> handleNoResource(
+            org.springframework.web.servlet.resource.NoResourceFoundException e) {
+        log.debug("[not-found] 路径不存在：{}", e.getResourcePath());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Result.fail(ResultCode.NOT_FOUND.getCode(), "请求的资源不存在"));
     }
 
     /** 兜底：任何没预料到的异常，记完整堆栈，对外只给一句通用提示（不泄露内部细节） */

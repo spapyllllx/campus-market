@@ -1,33 +1,96 @@
 import request from './request'
 
 /**
- * 商品基础接口（对应后端 ProductController /products/**，P3 骨架版）
+ * 商品接口（对应后端 ProductController /products/**，P4 落地 · P5 扩展）
  *
- * P3 边界：发布即草稿（DRAFT），审核流程 P7/P8 开启；
- * 公开市场列表 / 搜索 / 筛选在 P5 开放。
+ * 两类接口的鉴权口径完全不同，别混：
+ *  - 公开只读（P5）：`GET /products`、`GET /products/{id}` —— 游客可访问，
+ *    只返回「在售 / 交易中」的商品；非公开状态仅本人与管理员可见；
+ *  - 登录后写操作与「我的商品」（P4）：发布 / 编辑 / 我的列表 / 下架 / 删除，一律需要令牌。
+ *
+ * P4 行为：发布即进入「待审核」（PENDING_REVIEW），不再落草稿；
+ * 编辑后重新进入待审核；在售商品须先下架才能删除。
  */
 
-/** 发布商品（保存为草稿） */
+/** 发布商品（提交后进入待审核） */
 export function createProduct(data) {
   return request.post('/products', data)
 }
 
-/** 我的商品列表（分页，可按状态筛选） */
-export function listMyProducts(params) {
+/**
+ * 公开商品列表（分页 + 搜索 + 筛选 + 排序）—— P5，游客即可访问。
+ *
+ * 只返回「在售 / 交易中」的商品：待审核 / 审核拒绝 / 人工复核 / 已下架 / 已售出
+ * 永远不会出现在这里（由后端强制，不靠前端传参控制）。
+ *
+ * @param {object} params
+ * @param {number} [params.pageNum=1]
+ * @param {number} [params.pageSize=12]
+ * @param {string} [params.keyword]    关键词，匹配商品名称或描述
+ * @param {number} [params.categoryId] 分类（一级分类会自动包含其子分类）
+ * @param {number} [params.minPrice]   最低价
+ * @param {number} [params.maxPrice]   最高价
+ * @param {string} [params.status]     仅允许 ON_SALE / TRADING（其它值后端 400）
+ * @param {string} [params.sort]       LATEST / PRICE_ASC / PRICE_DESC / VIEWS
+ */
+export function listPublicProducts(params = {}) {
+  const query = new URLSearchParams()
+  query.set('pageNum', String(params.pageNum ?? 1))
+  query.set('pageSize', String(params.pageSize ?? 12))
+  if (params.keyword) query.set('keyword', params.keyword)
+  if (params.categoryId) query.set('categoryId', String(params.categoryId))
+  if (params.minPrice !== undefined && params.minPrice !== null && params.minPrice !== '') {
+    query.set('minPrice', String(params.minPrice))
+  }
+  if (params.maxPrice !== undefined && params.maxPrice !== null && params.maxPrice !== '') {
+    query.set('maxPrice', String(params.maxPrice))
+  }
+  if (params.status) query.set('status', params.status)
+  if (params.sort) query.set('sort', params.sort)
+  return request.get('/products', { params: query })
+}
+
+/**
+ * 我的商品列表（分页，可按状态筛选）
+ *
+ * 状态支持多值（"待审核"分组要同时涵盖 待审核/AI审核中/人工复核中）。
+ * 用 URLSearchParams 手工拼查询串：axios 默认把数组序列化成 `status[]=A`，
+ * 而 Spring 的 List 绑定只认重复同名参数 `status=A&status=B`。
+ */
+export function listMyProducts({ pageNum = 1, pageSize = 10, statuses = [] } = {}) {
+  const params = new URLSearchParams()
+  params.set('pageNum', String(pageNum))
+  params.set('pageSize', String(pageSize))
+  statuses.forEach((s) => params.append('status', s))
   return request.get('/products/my', { params })
 }
 
-/** 商品详情（P3 骨架：本人或管理员可见） */
+/** 我的商品按状态分组计数（返回 { DRAFT: 0, PENDING_REVIEW: 3, ... }） */
+export function getMyProductStats() {
+  return request.get('/products/my/stats')
+}
+
+/**
+ * 商品详情。
+ *
+ * P5 起：在售 / 交易中的商品任何人（含未登录游客）都能看；其余状态仅本人与管理员可见（他人 403）。
+ * 公开商品的非本人访问会使浏览量 +1（后端计数）。
+ */
 export function getProductDetail(id) {
   return request.get(`/products/${id}`)
 }
 
-/** 编辑商品（交易中 / 已售出不可编辑） */
+/** 编辑商品（交易中 / 已售出不可编辑；编辑后重新进入待审核） */
 export function updateProduct(id, data) {
   return request.put(`/products/${id}`, data)
 }
 
-/** 删除商品（逻辑删除；交易中 / 已售出不可删除） */
+/** 变更商品状态（P4：ON_SALE→OFF_SHELF 下架；OFF_SHELF→PENDING_REVIEW 重新申请上架） */
+export function updateProductStatus(id, status) {
+  return request.put(`/products/${id}/status`, { status })
+}
+
+/** 删除商品（逻辑删除；在售须先下架；交易中 / 已售出不可删除） */
 export function deleteProduct(id) {
   return request.delete(`/products/${id}`)
 }

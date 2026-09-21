@@ -3,10 +3,19 @@ import { useUserStore } from '@/stores/user'
 
 const routes = [
   {
+    // P5：首页 = 商品广场（游客可直接浏览、搜索、筛选）
     path: '/',
-    name: 'Home',
-    component: () => import('@/views/Home.vue'),
-    meta: { title: '首页' }
+    name: 'ProductMarket',
+    component: () => import('@/views/ProductMarket.vue'),
+    meta: { title: '商品广场' }
+  },
+  {
+    // 与商品广场是同一个组件、同一个后端接口，只差一个"可分享/可回退"的搜索结果地址。
+    // 拆成独立路由的价值在于：URL 能表达"这是一次搜索"，而不是"首页带了一堆参数"。
+    path: '/search',
+    name: 'ProductSearch',
+    component: () => import('@/views/ProductMarket.vue'),
+    meta: { title: '搜索结果' }
   },
   {
     path: '/login',
@@ -34,10 +43,39 @@ const routes = [
     meta: { title: '发布闲置', requiresAuth: true }
   },
   {
+    path: '/products/my',
+    name: 'MyProducts',
+    component: () => import('@/views/MyProducts.vue'),
+    meta: { title: '我的商品', requiresAuth: true }
+  },
+  {
+    path: '/products/:id/edit',
+    name: 'ProductEdit',
+    component: () => import('@/views/ProductEdit.vue'),
+    meta: { title: '编辑商品', requiresAuth: true }
+  },
+  {
+    // P5 商品详情：在售/交易中游客可见；其余状态后端返回 403/401，页面显示提示。
+    // 注意它必须排在 /products/my 之后 —— 虽然 vue-router 4 会按"静态段优先于动态段"自动排序，
+    // 但显式靠后写能让人一眼看出两者不会互相遮蔽。
+    path: '/products/:id',
+    name: 'ProductDetail',
+    component: () => import('@/views/ProductDetail.vue'),
+    meta: { title: '商品详情' }
+  },
+  {
     path: '/admin/categories',
     name: 'AdminCategoryManage',
     component: () => import('@/views/admin/CategoryManage.vue'),
     meta: { title: '分类管理', requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    // P0 阶段的工程骨架自检页（测后端连通性）。P5 起首页让给商品广场，
+    // 这个页面仍有排障价值，因此保留路由但不在导航里暴露。
+    path: '/dev/health',
+    name: 'DevHealth',
+    component: () => import('@/views/Home.vue'),
+    meta: { title: '开发自检' }
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

@@ -1,0 +1,463 @@
+<template>
+  <div class="detail-page">
+    <!-- 加载态 -->
+    <el-skeleton v-if="loading" :rows="8" animated />
+
+    <!-- 错误态：403 / 404 / 410 都在这里落地，给出明确出路而不是白屏 -->
+    <el-card v-else-if="errorMsg" shadow="never" class="state-card">
+      <el-empty :description="errorMsg">
+        <el-button type="primary" @click="router.push('/')">返回商品广场</el-button>
+        <el-button v-if="store.isLogin" @click="router.push('/products/my')">我的商品</el-button>
+      </el-empty>
+    </el-card>
+
+    <template v-else-if="product">
+      <el-breadcrumb class="crumb" separator="/">
+        <el-breadcrumb-item :to="{ path: '/' }">商品广场</el-breadcrumb-item>
+        <el-breadcrumb-item>{{ product.categoryName || '未分类' }}</el-breadcrumb-item>
+        <el-breadcrumb-item>商品详情</el-breadcrumb-item>
+      </el-breadcrumb>
+
+      <!-- 非公开商品：只有本人与管理员能看到本页，必须明确告知"别人看不到" -->
+      <el-alert
+        v-if="!isPublic"
+        class="banner"
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="`该商品当前状态为「${product.statusLabel}」，尚未进入公开市场，仅你与管理员可见`"
+      />
+      <el-alert
+        v-if="product.status === PRODUCT_STATUS.TRADING"
+        class="banner"
+        type="info"
+        show-icon
+        :closable="false"
+        title="该商品正在交易中，暂时无法再次发起交易"
+      />
+      <el-alert
+        v-if="canSeeRejectReason"
+        class="banner"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="`审核未通过：${product.rejectReason}`"
+      />
+
+      <el-card shadow="never" class="main-card">
+        <div class="main">
+          <!-- 左：图片 -->
+          <div class="gallery">
+            <div class="stage">
+              <img v-if="activeImage" :src="activeImage" class="stage-img" :alt="product.title" />
+              <div v-else class="stage-img stage-empty">该商品暂无图片</div>
+            </div>
+            <div v-if="imageUrls.length > 1" class="thumbs">
+              <img
+                v-for="(url, index) in imageUrls"
+                :key="url"
+                :src="url"
+                class="thumb"
+                :class="{ 'thumb-active': index === activeIndex }"
+                :alt="`商品图 ${index + 1}`"
+                @click="activeIndex = index"
+              />
+            </div>
+          </div>
+
+          <!-- 右：信息 -->
+          <div class="info">
+            <h1 class="title">{{ product.title }}</h1>
+
+            <div class="price-row">
+              <span class="price">￥{{ formatAmount(product.price) }}</span>
+              <span v-if="hasOriginalPrice" class="original">原价 ￥{{ formatAmount(product.originalPrice) }}</span>
+            </div>
+
+            <div class="tag-row">
+              <el-tag :type="statusTagType" effect="dark" size="small">{{ product.statusLabel }}</el-tag>
+              <el-tag v-if="product.categoryName" size="small" type="info" effect="plain">
+                {{ product.categoryName }}
+              </el-tag>
+              <el-tag v-if="product.conditionLabel" size="small" effect="plain">{{ product.conditionLabel }}</el-tag>
+              <el-tag v-if="product.tradeMethodLabel" size="small" effect="plain">
+                {{ product.tradeMethodLabel }}
+              </el-tag>
+            </div>
+
+            <el-descriptions class="desc-table" :column="1" border size="small">
+              <el-descriptions-item label="交易方式">
+                {{ product.tradeMethodLabel || '-' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="交易地点">
+                {{ product.tradeLocation || '买卖双方自行约定' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="发布时间">
+                {{ product.createTime || '-' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="浏览次数">
+                {{ product.viewCount ?? 0 }} 次
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <!-- 卖家信息：买家判断"要不要交易"的依据 -->
+            <div class="seller">
+              <div class="seller-main">
+                <el-avatar :size="40">
+                  {{ (product.sellerNickname || '同').slice(0, 1) }}
+                </el-avatar>
+                <div>
+                  <div class="seller-name">{{ product.sellerNickname || '匿名同学' }}</div>
+                  <div class="seller-sub">卖家</div>
+                </div>
+              </div>
+              <div class="credit">
+                <div class="credit-label">信誉分</div>
+                <div class="credit-value" :class="creditClass">{{ creditText }}</div>
+              </div>
+            </div>
+
+            <!-- 操作区：P5 只保证"浏览"，收藏/沟通/交易按阶段推进，这里明确标注未开放 -->
+            <div class="actions">
+              <template v-if="isOwner">
+                <el-button type="primary" @click="router.push(`/products/${product.id}/edit`)">编辑商品</el-button>
+                <el-button @click="router.push('/products/my')">我的商品</el-button>
+              </template>
+              <template v-else>
+                <el-tooltip content="收藏功能将在 P6 阶段开放" placement="top">
+                  <span><el-button disabled>收藏商品</el-button></span>
+                </el-tooltip>
+                <el-tooltip content="平台内沟通将在 P10 阶段开放" placement="top">
+                  <span><el-button disabled>联系卖家</el-button></span>
+                </el-tooltip>
+                <el-tooltip
+                  :content="product.status === PRODUCT_STATUS.ON_SALE
+                    ? '发起交易将在 P11 阶段开放'
+                    : '该商品当前状态不支持发起交易'"
+                  placement="top"
+                >
+                  <span><el-button type="primary" disabled>发起交易</el-button></span>
+                </el-tooltip>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <el-divider />
+
+        <div class="section">
+          <h3 class="section-title">商品描述</h3>
+          <p class="description">{{ product.description || '卖家没有填写商品描述' }}</p>
+        </div>
+      </el-card>
+    </template>
+  </div>
+</template>
+
+<script setup>
+/**
+ * 商品详情页 —— P5。
+ *
+ * 可见性由后端决定，前端只负责把结果如实呈现：
+ *  - 在售 / 交易中：游客也能打开（公开市场"列表 → 详情"是主链路）；
+ *  - 其余状态：仅本人与管理员，他人 403、游客 401 —— 这时页面显示后端的提示原文 + 返回入口。
+ *
+ * 展示规则遵守契约 8.3：状态、成色、交易方式一律用后端返回的中文文案
+ * （statusLabel / conditionLabel / tradeMethodLabel），前端不自行翻译枚举。
+ *
+ * 「发布时间」取 createTime：本项目"发布即创建"，两者同义；
+ * product.publish_time 是"进入公开市场的时间"，要到 P7 才会写入，故此处不展示。
+ *
+ * 收藏 / 联系卖家 / 发起交易三个按钮刻意做成"禁用 + 说明"而不是假按钮：
+ * 它们分别属于 P6 / P10 / P11，现在点不动才是诚实的（总指令第三十七条不提前开发后续阶段）。
+ */
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getProductDetail } from '@/api/product'
+import { PRODUCT_STATUS } from '@/constants/enums'
+import { useUserStore } from '@/stores/user'
+
+const route = useRoute()
+const router = useRouter()
+const store = useUserStore()
+
+const product = ref(null)
+const loading = ref(false)
+const errorMsg = ref('')
+const activeIndex = ref(0)
+
+const imageUrls = computed(() => {
+  const list = product.value?.images
+  if (Array.isArray(list) && list.length) {
+    return list.map((item) => item.url)
+  }
+  return product.value?.coverImage ? [product.value.coverImage] : []
+})
+
+const activeImage = computed(() => imageUrls.value[activeIndex.value] || '')
+
+const isPublic = computed(() => {
+  const status = product.value?.status
+  return status === PRODUCT_STATUS.ON_SALE || status === PRODUCT_STATUS.TRADING
+})
+
+const isOwner = computed(() => Boolean(product.value) && store.userInfo?.id === product.value.userId)
+
+/** 拒绝原因只给本人与管理员看（它就是"为什么没通过"的说明，不该出现在公开页面） */
+const canSeeRejectReason = computed(
+  () => Boolean(product.value?.rejectReason) && (isOwner.value || store.isAdmin)
+)
+
+const hasOriginalPrice = computed(() => {
+  const original = Number(product.value?.originalPrice)
+  const price = Number(product.value?.price)
+  return Number.isFinite(original) && original > 0 && original > price
+})
+
+const creditText = computed(() => {
+  const score = product.value?.sellerCreditScore
+  return score === null || score === undefined ? '-' : `${score} 分`
+})
+
+const creditClass = computed(() => {
+  const score = product.value?.sellerCreditScore
+  if (score === null || score === undefined) return ''
+  if (score >= 90) return 'credit-good'
+  if (score >= 70) return 'credit-mid'
+  return 'credit-bad'
+})
+
+const statusTagType = computed(() => {
+  switch (product.value?.status) {
+    case PRODUCT_STATUS.ON_SALE:
+      return 'success'
+    case PRODUCT_STATUS.TRADING:
+      return 'warning'
+    case PRODUCT_STATUS.REJECTED:
+      return 'danger'
+    default:
+      return 'info'
+  }
+})
+
+function formatAmount(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '-'
+  return Number.isInteger(n) ? String(n) : n.toFixed(2)
+}
+
+async function load() {
+  loading.value = true
+  errorMsg.value = ''
+  product.value = null
+  activeIndex.value = 0
+  try {
+    product.value = await getProductDetail(route.params.id)
+  } catch (e) {
+    // 403（他人未审核商品）/ 404 / 410（已删除）都走这里，直接展示后端给的提示原文
+    errorMsg.value = e.message || '商品加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => route.params.id, load, { immediate: true })
+
+// 供页面标题使用（router.afterEach 只认 route.meta.title，这里补一层动态标题）
+watch(product, (val) => {
+  if (val?.title) {
+    document.title = `${val.title} - 校园闲置交易平台`
+  }
+})
+</script>
+
+<style scoped>
+.detail-page {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.crumb {
+  margin-bottom: 12px;
+}
+
+.banner {
+  margin-bottom: 12px;
+}
+
+.state-card {
+  padding: 24px 0;
+}
+
+.main {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 28px;
+}
+
+@media (max-width: 900px) {
+  .main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stage {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #f5f7fa;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.stage-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.stage-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c0c4cc;
+  font-size: 13px;
+}
+
+.thumbs {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.thumb-active {
+  border-color: #409eff;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #303133;
+  line-height: 1.4;
+}
+
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.price {
+  font-size: 26px;
+  font-weight: 700;
+  color: #f56c6c;
+}
+
+.original {
+  font-size: 13px;
+  color: #a8abb2;
+  text-decoration: line-through;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.desc-table {
+  margin-top: 4px;
+}
+
+.seller {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.seller-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.seller-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.seller-sub {
+  font-size: 12px;
+  color: #909399;
+}
+
+.credit {
+  text-align: right;
+}
+
+.credit-label {
+  font-size: 12px;
+  color: #909399;
+}
+
+.credit-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.credit-good {
+  color: #67c23a;
+}
+
+.credit-mid {
+  color: #e6a23c;
+}
+
+.credit-bad {
+  color: #f56c6c;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 10px;
+}
+
+.description {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #606266;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+</style>

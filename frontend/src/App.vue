@@ -1,9 +1,13 @@
 <template>
   <div class="app-container">
-    <el-menu mode="horizontal" :router="true" :default-active="$route.path" class="nav-menu">
-      <el-menu-item index="/">
+    <el-menu mode="horizontal" :router="true" :default-active="activeIndex" class="nav-menu">
+      <!-- 品牌区做成普通元素而不是第二个 el-menu-item：el-menu 按 index 高亮，
+           品牌项和「商品广场」都用 "/" 会导致两项同时高亮 -->
+      <div class="logo" @click="router.push('/')">
         <span class="logo-text">校园闲置交易平台</span>
-      </el-menu-item>
+      </div>
+
+      <el-menu-item index="/">商品广场</el-menu-item>
 
       <div class="nav-spacer" />
 
@@ -13,9 +17,10 @@
         <el-menu-item index="/register">注册</el-menu-item>
       </template>
 
-      <!-- 已登录：发布入口 + 个人中心 + 退出 -->
+      <!-- 已登录：发布入口 + 我的商品 + 个人中心 + 退出 -->
       <template v-else>
         <el-menu-item index="/publish">发布闲置</el-menu-item>
+        <el-menu-item index="/products/my">我的商品</el-menu-item>
         <el-menu-item index="/profile">个人中心</el-menu-item>
         <el-sub-menu index="user">
           <template #title>
@@ -38,12 +43,21 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 
 const store = useUserStore()
 const router = useRouter()
+const route = useRoute()
+
+/**
+ * 导航高亮项。
+ * 搜索结果页（/search）与商品广场是同一个页面，所以让它继续高亮「商品广场」，
+ * 否则用户从广场搜索一次之后会发现导航里哪一项都不亮。
+ */
+const activeIndex = computed(() => (route.path === '/search' ? '/' : route.path))
 
 const handleLogout = async () => {
   try {
@@ -79,6 +93,15 @@ body {
 .logo-text {
   font-size: 18px;
   font-weight: 600;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 20px 0 4px;
+  cursor: pointer;
+  margin-right: 8px;
 }
 
 .app-body {

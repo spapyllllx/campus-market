@@ -53,4 +53,27 @@ public enum ProductStatus {
     public boolean isTradable() {
         return this == ON_SALE;
     }
+
+    /**
+     * 是否允许卖家编辑（P4 定稿）。
+     *
+     * <p>锁死 {@code TRADING / SOLD}：交易记录与评价必须可追溯，
+     * 交易中或已售出的商品被改动会让历史数据失真（总指令第四十三条）。
+     */
+    public boolean isEditable() {
+        return this != TRADING && this != SOLD;
+    }
+
+    /**
+     * 是否允许卖家删除（P4 定稿，逻辑删除）。
+     *
+     * <p>与 {@link #isEditable()} 的差异：<b>在售（ON_SALE）不允许直接删除</b>，
+     * 必须先走「下架」（{@code ON_SALE → OFF_SHELF}）再删除。
+     * 这样"商品突然从市场消失"总有一次明确的下架动作留痕，
+     * 而不是被删除悄悄带走。审核链路中的商品（待审核/AI审核中/人工复核）允许删除，
+     * 等价于"发布者撤回申请"。
+     */
+    public boolean isDeletable() {
+        return this != ON_SALE && this != TRADING && this != SOLD;
+    }
 }

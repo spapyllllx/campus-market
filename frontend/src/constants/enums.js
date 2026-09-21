@@ -39,6 +39,32 @@ export const PRODUCT_STATUS_LABEL = {
 /** 用户在公开市场能看到的状态（后端 ProductStatus#isPubliclyVisible） */
 export const PUBLIC_PRODUCT_STATUS = [PRODUCT_STATUS.ON_SALE, PRODUCT_STATUS.TRADING]
 
+/**
+ * 公开商品列表排序方式（P5 新增）。
+ * 与后端 com.campus.market.enums.ProductSort 一一对应，传的是枚举名（与 status 参数风格一致）。
+ */
+export const PRODUCT_SORT = {
+  LATEST: 'LATEST',
+  PRICE_ASC: 'PRICE_ASC',
+  PRICE_DESC: 'PRICE_DESC',
+  VIEWS: 'VIEWS'
+}
+
+export const PRODUCT_SORT_LABEL = {
+  LATEST: '最新发布',
+  PRICE_ASC: '价格从低到高',
+  PRICE_DESC: '价格从高到低',
+  VIEWS: '最多浏览'
+}
+
+/** 排序下拉的选项（顺序即展示顺序） */
+export const PRODUCT_SORT_OPTIONS = [
+  { value: PRODUCT_SORT.LATEST, label: PRODUCT_SORT_LABEL.LATEST },
+  { value: PRODUCT_SORT.PRICE_ASC, label: PRODUCT_SORT_LABEL.PRICE_ASC },
+  { value: PRODUCT_SORT.PRICE_DESC, label: PRODUCT_SORT_LABEL.PRICE_DESC },
+  { value: PRODUCT_SORT.VIEWS, label: PRODUCT_SORT_LABEL.VIEWS }
+]
+
 /** 交易状态 */
 export const TRADE_STATUS = {
   PENDING: 'PENDING',

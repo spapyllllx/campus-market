@@ -10,17 +10,28 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
- * 商品创建 / 修改入参 —— P3 基础骨架版。
+ * 商品创建 / 修改入参 —— P4 版（发布、图片、编辑共用）。
  *
- * <p>P3 边界（与任务书一致）：
+ * <p>P4 变化：
  * <ul>
- *   <li>图片：只留 coverImage 一个 URL 字段占位，真正的图片上传与相册管理在 P4；</li>
- *   <li>审核：P3 创建的商品一律落为 DRAFT 草稿，不进入审核链路；
- *       「提交审核 → AI 审核」在 P7/P8 实装；</li>
- *   <li>分类：categoryId 必填，且必须是存在且启用的分类（发布商品可选分类是 P3 完成标准）。</li>
+ *   <li><b>图片</b>：新增 {@link #images} 相册 URL 列表（先经 {@code POST /products/images} 上传拿到 URL）；
+ *       {@link #coverImage} 由"P3 占位字段"升级为真实主图；</li>
+ *   <li><b>审核</b>：发布即进入 {@code PENDING_REVIEW} 待审核（不再是 P3 的 DRAFT 草稿），
+ *       编辑一律重新进入待审核（防止"先过审、后偷改内容"）；</li>
+ *   <li><b>分类</b>：categoryId 必填，且必须是存在且启用的分类。</li>
  * </ul>
+ *
+ * <p><b>{@link #images} 的空值语义（重要）</b>：
+ * <pre>
+ *   null      → 不动相册（仅改其它字段；前端不传 images 时走这条）
+ *   []        → 清空相册
+ *   [url,...] → 全量替换为这组图片（顺序即 sortOrder）
+ * </pre>
+ * 之所以用"全量替换"而不是增量增删接口，是因为商品编辑本身就是一个整表单提交，
+ * 全量语义不会出现"前端以为删了、后端还留着"的不一致。
  */
 @Data
 public class ProductSaveRequest {
@@ -55,7 +66,14 @@ public class ProductSaveRequest {
     @Size(max = 100, message = "交易地点不能超过 100 个字符")
     private String tradeLocation;
 
-    /** 主图 URL，P4 接入真实上传前的占位字段 */
+    /** 主图 URL。留空且相册非空时，自动取相册第一张作为主图 */
     @Size(max = 255, message = "主图地址不能超过 255 个字符")
     private String coverImage;
+
+    /**
+     * 相册图片 URL 列表（先上传拿到 URL，再随表单提交）。
+     * null=不改动；[]=清空；否则全量替换。
+     */
+    @Size(max = 9, message = "最多上传 9 张图片")
+    private List<@Size(max = 255, message = "图片地址不能超过 255 个字符") String> images;
 }

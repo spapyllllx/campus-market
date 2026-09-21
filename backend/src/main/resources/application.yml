@@ -72,6 +72,20 @@ campus:
     password: "${CAMPUS_ADMIN_PASSWORD}"
     nickname: "${CAMPUS_ADMIN_NICKNAME:平台管理员}"
 
+  # ---- P4：图片上传 ----
+  # 本机磁盘存储 + 静态资源映射（不引入对象存储/MinIO，符合"不过度开发"原则）。
+  # 目录、前缀、上限三者关系见 config/UploadProperties 注释：
+  #   磁盘目录 uploads/  ←静态映射 /uploads/**（不含 context-path）←对外 /api/uploads/**（含 /api）
+  upload:
+    dir: "${UPLOAD_DIR:uploads}"
+    # ⚠️ 必须带 /api。写 /uploads 会绕过 Vite 代理（它只代理 /api 前缀）导致图片 404
+    url-prefix: "${UPLOAD_URL_PREFIX:/api/uploads}"
+    # 单张上限（字节）。与上面 spring.servlet.multipart.max-file-size 保持一致：
+    # Servlet 层先拦一次（超限抛 MaxUploadSizeExceededException），服务层再兜一次
+    max-size: 5242880
+    # 单件商品相册图片数量上限
+    max-images-per-product: 9
+
 logging:
   level:
     root: INFO
