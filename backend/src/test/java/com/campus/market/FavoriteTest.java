@@ -212,7 +212,9 @@ class FavoriteTest {
     @Order(3)
     void onlyPublicNonOwnProductCanBeFavorited() {
         pendingId = createProductAsSeller(TAG + " 待审核的耳机", "20.00");
-        // 保持发布后的 PENDING_REVIEW，不造状态
+        // P7 起发布即同步审核，商品不再停在 PENDING_REVIEW（本夹具内容会落到 MANUAL_REVIEW），
+        // 故这里显式造出"待审核"前置状态
+        prepareStatus(pendingId, "PENDING_REVIEW");
         assertEquals("PENDING_REVIEW", jdbcTemplate.queryForObject(
                 "SELECT status FROM product WHERE id = ?", String.class, pendingId));
 
@@ -444,7 +446,13 @@ class FavoriteTest {
 
     // ------------------------------------------------------------------ 工具方法
 
-    /** 由卖家 B 发布一件商品（发布即待审核），返回商品 id */
+    /**
+     * 由卖家 B 发布一件商品，返回商品 id。
+     *
+     * <p><b>P7 起发布即同步审核</b>：本方法返回时商品已是<b>审核后的终态</b>
+     * （内容干净则为 {@code ON_SALE}，命中规则则为 {@code REJECTED / MANUAL_REVIEW}），
+     * 不再有"停在待审核"的中间态。需要特定状态时由调用方用 {@link #prepareStatus} 显式造。
+     */
     private Long createProductAsSeller(String title, String price) {
         Map<String, Object> body = new HashMap<>();
         body.put("categoryId", childCategoryId);
@@ -460,7 +468,10 @@ class FavoriteTest {
         return ((Number) asMap(data(resp)).get("id")).longValue();
     }
 
-    /** 直接改库造状态：真实审核链路要到 P7/P8 才有（沿用 P3/P4/P5 的做法） */
+    /**
+     * 直接改库"造"出某个状态：本用例只需"某种非公开状态"作为前置条件，
+     * 不验证审核行为本身（审核链路的行为由 P7 的 {@code ProductAuditTest} 验收）。
+     */
     private void prepareStatus(Long productId, String status) {
         jdbcTemplate.update("UPDATE product SET status = ? WHERE id = ?", status, productId);
     }

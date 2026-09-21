@@ -1,18 +1,20 @@
 import request from './request'
 
 /**
- * 商品接口（对应后端 ProductController /products/**，P4 落地 · P5 扩展）
+ * 商品接口（对应后端 ProductController /products/**，P4 落地 · P5 扩展 · P7 扩展）
  *
- * 两类接口的鉴权口径完全不同，别混：
+ * 三类接口的鉴权口径完全不同，别混：
  *  - 公开只读（P5）：`GET /products`、`GET /products/{id}` —— 游客可访问，
  *    只返回「在售 / 交易中」的商品；非公开状态仅本人与管理员可见；
- *  - 登录后写操作与「我的商品」（P4）：发布 / 编辑 / 我的列表 / 下架 / 删除，一律需要令牌。
+ *  - 登录后写操作与「我的商品」（P4）：发布 / 编辑 / 我的列表 / 下架 / 删除，一律需要令牌；
+ *  - 审核记录（P7）：`GET /products/{id}/audits` —— 仅商品所有者可查。
  *
- * P4 行为：发布即进入「待审核」（PENDING_REVIEW），不再落草稿；
- * 编辑后重新进入待审核；在售商品须先下架才能删除。
+ * P7 行为（同步审核）：发布 / 编辑 / 重新申请上架会在后端同一事务内完成审核并直接落终态
+ * （ON_SALE / REJECTED / MANUAL_REVIEW），HTTP 层观察不到「待审核 / AI审核中」中间态。
+ * 写接口返回的 message 会随审核结论变化，页面展示时用后端原文，不要自拼文案。
  */
 
-/** 发布商品（提交后进入待审核） */
+/** 发布商品（提交即同步审核，返回审核后的终态与对应提示语） */
 export function createProduct(data) {
   return request.post('/products', data)
 }
@@ -93,4 +95,14 @@ export function updateProductStatus(id, status) {
 /** 删除商品（逻辑删除；在售须先下架；交易中 / 已售出不可删除） */
 export function deleteProduct(id) {
   return request.delete(`/products/${id}`)
+}
+
+/**
+ * 商品审核记录（P7 新增，仅所有者可查，他人 403 / 未登录 401）。
+ *
+ * 返回按审核时间倒序的记录列表：每次发布 / 编辑 / 重新申请各留一行，
+ * 含结论（auditResult / auditResultLabel）、来源、审核意见与审核器版本。
+ */
+export function getProductAudits(id) {
+  return request.get(`/products/${id}/audits`)
 }

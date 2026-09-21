@@ -1,0 +1,234 @@
+{
+  "passed": 45,
+  "failed": 0,
+  "harness_errors": [],
+  "session": "p7e2e-223806",
+  "run_log": "run_p7e2e-223806.log",
+  "results": [
+    {
+      "ok": true,
+      "label": "卖家登录表单提交成功",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 文本字段填写成功",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 打开分类级联面板",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] hover 展开二级分类",
+      "detail": "{'ok': True, 'label': '图书教材'}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 选中二级分类",
+      "detail": "{'ok': True, 'label': '教材课本'}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] el-cascader 选到分类",
+      "detail": "{'ok': True, 'value': '图书教材 / 教材课本'}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 打开成色下拉",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] el-select 选到「几乎全新」",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 选到「校内面交」",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[clean] 点击「提交审核」",
+      "detail": "{'clicked': True}"
+    },
+    {
+      "ok": true,
+      "label": "提交后跳转到我的商品",
+      "detail": "http://localhost:5173/products/my"
+    },
+    {
+      "ok": true,
+      "label": "提交提示用后端原文（含「通过」）",
+      "detail": "商品已通过审核，已上架到公开市场"
+    },
+    {
+      "ok": true,
+      "label": "我的商品列表出现刚发布的商品",
+      "detail": "P7E2E001483 九成新机械键盘"
+    },
+    {
+      "ok": true,
+      "label": "干净内容同步审核后直接「在售」",
+      "detail": "无图 P7E2E001483 九成新机械键盘 教材课本 ￥150 在售 — 2026-09-21T22:38:34 审核记录 编辑 下架"
+    },
+    {
+      "ok": true,
+      "label": "截图 01_发布干净商品_在售.png（干净内容：发布即通过、直接在售）",
+      "detail": "size=32119"
+    },
+    {
+      "ok": true,
+      "label": "行操作里有「审核记录」入口",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "PASS 记录：结论「通过」+ 来源「AI审核」",
+      "detail": "2026-09-21T22:38:35 通过，低风险 AI审核 审核通过，未命中风险规则（审核器 rule-engine-v1）：风险类型：NO_IMAGE；商品没有上传任何图片，建议补充实拍图以便买家判断成色"
+    },
+    {
+      "ok": true,
+      "label": "记录带审核意见",
+      "detail": "2026-09-21T22:38:35 通过，低风险 AI审核 审核通过，未命中风险规则（审核器 rule-engine-v1）：风险类型：NO_IMAGE；商品没有上传任何图片，建议补充实拍图以便买家判断成色"
+    },
+    {
+      "ok": true,
+      "label": "截图 02_审核记录_PASS.png（PASS 审核记录对话框）",
+      "detail": "size=41140"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 文本字段填写成功",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 打开分类级联面板",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] hover 展开二级分类",
+      "detail": "{'ok': True, 'label': '图书教材'}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 选中二级分类",
+      "detail": "{'ok': True, 'label': '教材课本'}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] el-cascader 选到分类",
+      "detail": "{'ok': True, 'value': '图书教材 / 教材课本'}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 打开成色下拉",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] el-select 选到「几乎全新」",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 选到「校内面交」",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "[bad] 点击「提交审核」",
+      "detail": "{'clicked': True}"
+    },
+    {
+      "ok": true,
+      "label": "提交后跳转到我的商品",
+      "detail": "http://localhost:5173/products/my"
+    },
+    {
+      "ok": true,
+      "label": "提交提示反映拒绝结论",
+      "detail": "商品未通过审核：风险类型：PROHIBITED_CONTENT、NO_IMAGE；商品内容命中平台违禁词：代写论文、代写。校园闲置平台禁止交易此类商品或提供此类服务"
+    },
+    {
+      "ok": true,
+      "label": "我的商品列表出现违禁词商品",
+      "detail": "P7E2E001483 代写论文服务"
+    },
+    {
+      "ok": true,
+      "label": "该商品状态为「审核拒绝」",
+      "detail": "无图 P7E2E001483 代写论文服务 教材课本 ￥150 审核拒绝 风险类型：PROHIBITED_CONTENT、NO_IMAGE；商品内容命中平台违禁词：代写论文、代写。校园闲置平台禁止交易此类商品或提供此类服务 2026-09-21T22:38:57 审核记录 编辑 删除"
+    },
+    {
+      "ok": true,
+      "label": "拒绝原因列直接展示给所有者",
+      "detail": "无图 P7E2E001483 代写论文服务 教材课本 ￥150 审核拒绝 风险类型：PROHIBITED_CONTENT、NO_IMAGE；商品内容命中平台违禁词：代写论文、代写。校园闲置平台禁止交易此类商品或提供此类服务 2026-09-21T22:38:57 审核记录 编辑 删除"
+    },
+    {
+      "ok": true,
+      "label": "截图 03_发布违禁词商品_审核拒绝.png（违禁词：审核拒绝 + 拒绝原因）",
+      "detail": "size=40524"
+    },
+    {
+      "ok": true,
+      "label": "违禁词商品也有审核记录入口",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "REJECT 记录：结论「拒绝，违规」+ 违禁词原因可解释",
+      "detail": "2026-09-21T22:38:58 拒绝，违规 AI审核 风险类型：PROHIBITED_CONTENT、NO_IMAGE；商品内容命中平台违禁词：代写论文、代写。校园闲置平台禁止交易此类商品或提供此类服务"
+    },
+    {
+      "ok": true,
+      "label": "截图 04_审核记录_REJECT.png（REJECT 审核记录对话框）",
+      "detail": "size=46688"
+    },
+    {
+      "ok": true,
+      "label": "公开列表能搜到干净商品（接口核对）",
+      "detail": "900568"
+    },
+    {
+      "ok": true,
+      "label": "公开列表搜不到违禁商品（接口核对）",
+      "detail": "900569"
+    },
+    {
+      "ok": true,
+      "label": "买家登录成功",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "买家能打开审核通过的商品详情",
+      "detail": "P7E2E001483 九成新机械键盘"
+    },
+    {
+      "ok": true,
+      "label": "截图 05_买家_干净商品详情可见.png（买家视角：审核通过的商品公开可见）",
+      "detail": "size=48210"
+    },
+    {
+      "ok": true,
+      "label": "买家访问被拒商品：403 文案，审核把住了公开的门",
+      "detail": "该商品尚未进入公开市场，只有卖家本人与管理员可以查看"
+    },
+    {
+      "ok": true,
+      "label": "商品信息零泄漏（没有标题）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "截图 06_买家_违禁商品403.png（买家视角：被拒商品 403）",
+      "detail": "size=24120"
+    }
+  ]
+}

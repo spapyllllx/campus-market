@@ -90,7 +90,8 @@
  * 拆成组件可以避免两边字段/规则各改一份导致不一致。
  *
  * 传入 productId 即为编辑模式：挂载时拉详情回显，提交走 PUT。
- * 编辑成功后会「重新进入待审核」（后端规则），父页面据此提示用户。
+ * P7 起：提交 / 保存后后端会同步审核并直接落终态，saved 参数携带
+ * 审核后的状态与提示语（responseMessage），由父页面据此提示用户。
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'

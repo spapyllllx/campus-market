@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -42,16 +43,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * P4 商品发布、编辑、删除与图片 —— 集成测试（真实 HTTP 链路）。
  *
+ * <p><b>P7 更新</b>：发布 / 编辑 / 重新申请上架会在同一事务内跑一次同步审核并<b>直接落终态</b>
+ * （接口契约 §8.7、P7 开工指令参数 A）—— {@code PENDING_REVIEW} 与 {@code AI_REVIEWING}
+ * 是事务内的瞬时态，HTTP 层永远观察不到。本类夹具内容干净（规则引擎 0 风险分），
+ * 因此发布 / 编辑 / 重新申请返回的状态都是 {@code ON_SALE}；
+ * {@code REJECTED / MANUAL_REVIEW} 分支与"未通过审核不公开"由 {@code ProductAuditTest} 锁定。
+ *
  * <p>覆盖任务书列出的四条硬性测试要求：
  * <ol>
- *   <li><b>发布后状态为待审核且不出现在公开列表</b> → {@link #publishEntersPendingReviewAndNotPublic}
- *       <br>说明：公开市场列表接口属于 P5，本阶段还没有这个口子。
- *       因此"不公开"用三份等价证据锁定：① 状态就是 {@code PENDING_REVIEW}（库中实测）；
- *       ② 他人访问详情 403；③ 该状态在 {@code ProductStatus#isPubliclyVisible()} 下为 false。
- *       P5 实装公开列表后，应在那边补一条"发布中的商品不出现在列表"的用例。</li>
+ *   <li><b>发布走完整审核链路 + 参数校验齐备</b> → {@link #publishSyncAuditsToTerminalState}
+ *       <br>原 P4 断言"发布即待审核且不公开"；P7 起改为"发布即同步审核落终态"，
+ *       干净夹具 → PASS → {@code ON_SALE}（公开可见）。"未审核不公开"由
+ *       {@code ProductAuditTest} 用 REJECTED / MANUAL_REVIEW / 人造待审核态锁定。</li>
  *   <li><b>非本人不能编辑 / 删除他人商品</b> → {@link #ownerOnlyOnWriteOperations}</li>
  *   <li><b>上传非图片文件被拒</b> → {@link #imageUploadValidation}（含"伪造 Content-Type"这种硬骨头）</li>
- *   <li><b>价格为负数被拒</b> → {@link #publishEntersPendingReviewAndNotPublic}</li>
+ *   <li><b>价格为负数被拒</b> → {@link #publishSyncAuditsToTerminalState}</li>
  * </ol>
  *
  * <p>另外覆盖 P4 新增的状态规则：编辑重审、下架 / 重新申请上架、删除状态守卫、相册全量替换。
@@ -125,31 +131,33 @@ class ProductPublishImageTest {
         assertNotNull(categoryId, "应从公开分类树中取到一个可用分类（P1 已初始化 44 条）");
     }
 
-    // ------------------------------------------------------------------ ② 发布即待审核 + 参数校验
+    // ------------------------------------------------------------------ ② 发布即同步审核 + 参数校验
 
     @Test
     @Order(2)
-    void publishEntersPendingReviewAndNotPublic() {
+    void publishSyncAuditsToTerminalState() {
         ResponseEntity<Map> resp = post("/products", productBody(categoryId, "P4 发布测试商品-" + SUFFIX), tokenA);
         assertEquals(HttpStatus.OK, resp.getStatusCode(), "发布商品应成功: " + resp.getBody());
         Map<?, ?> vo = asMap(data(resp));
         mainProductId = ((Number) vo.get("id")).longValue();
 
-        // ① 接口回显的状态
-        assertEquals("PENDING_REVIEW", vo.get("status"), "P4：发布后必须进入待审核");
-        assertEquals("待审核", vo.get("statusLabel"), "状态必须带中文文案");
+        // P7 同步审核：本夹具内容干净（规则引擎 0 风险分），发布直接落终态 ON_SALE
+        assertEquals("ON_SALE", vo.get("status"), "P7：发布即同步审核，干净内容直接落为在售");
+        assertEquals("在售", vo.get("statusLabel"), "状态必须带中文文案");
 
-        // ② 库中的真值（不只看接口回显，避免"回显对了、落库错了"这类假通过）
-        assertEquals("PENDING_REVIEW", jdbcTemplate.queryForObject(
+        // 库中的真值（不只看接口回显，避免"回显对了、落库错了"这类假通过）
+        assertEquals("ON_SALE", jdbcTemplate.queryForObject(
                 "SELECT status FROM product WHERE id = ?", String.class, mainProductId),
-                "库中商品状态必须落为 PENDING_REVIEW");
+                "库中商品状态必须落为 ON_SALE（PENDING_REVIEW 只是事务内瞬时态，HTTP 层不可见）");
+        assertNotNull(jdbcTemplate.queryForObject(
+                "SELECT publish_time FROM product WHERE id = ?", LocalDateTime.class, mainProductId),
+                "审核通过落终态时必须写 publish_time");
 
-        // ③ 他人看不到 → 等价于"未进入公开市场"
-        assertEquals(HttpStatus.FORBIDDEN, get("/products/" + mainProductId, tokenB).getStatusCode(),
-                "待审核商品不能被其他普通用户看到（P5 公开列表实装前的等价证据）");
-        // 管理员可见（后台要能处理）
+        // 审核通过即进入公开市场：他人与管理员都可见
+        assertEquals(HttpStatus.OK, get("/products/" + mainProductId, tokenB).getStatusCode(),
+                "审核通过的商品应公开可见（原 P4 的 403 等价证据已随同步审核失效）");
         assertEquals(HttpStatus.OK, get("/products/" + mainProductId, tokenAdmin).getStatusCode(),
-                "管理员应能看到待审核商品");
+                "管理员应能看到商品");
 
         // 价格为负 → 400
         Map<String, Object> negative = productBody(categoryId, "P4 负价商品-" + SUFFIX);
@@ -165,11 +173,11 @@ class ProductPublishImageTest {
         // 分类不存在 → 410
         assertEquals(410, code(post("/products", productBody(99999999L, "幽灵分类-" + SUFFIX), tokenA)));
 
-        // 我的商品分组统计：待审核计数至少为 1
+        // 我的商品分组统计：在售计数至少为 1（同步审核 PASS 直接到在售）
         ResponseEntity<Map> stats = get("/products/my/stats", tokenA);
         assertEquals(HttpStatus.OK, stats.getStatusCode(), "我的商品分组统计应可用");
         Map<?, ?> counts = asMap(data(stats));
-        assertTrue(((Number) counts.get("PENDING_REVIEW")).longValue() >= 1, "待审核分组计数应 >= 1");
+        assertTrue(((Number) counts.get("ON_SALE")).longValue() >= 1, "在售分组计数应 >= 1");
         assertNotNull(counts.get("DRAFT"), "统计应包含全部状态键（无记录为 0），前端无需判空");
     }
 
@@ -252,7 +260,8 @@ class ProductPublishImageTest {
                 put("/products/" + mainProductId + "/status", offShelf, tokenB).getStatusCode(),
                 "他人变更商品状态必须 403");
 
-        // 编辑重审规则：先把商品人为置为在售 + 写入拒绝原因，再编辑，应回到待审核且原因被清空
+        // 编辑重审规则（P4 定"编辑即重审"、P7 接手落终态）：先把商品人为置为在售 + 写入拒绝原因，
+        // 再编辑 —— 应重跑审核并清空历史拒绝原因；夹具内容干净 → 重审 PASS → 直接回到在售
         prepareStatus(mainProductId, "ON_SALE");
         jdbcTemplate.update("UPDATE product SET reject_reason = ? WHERE id = ?", "历史拒绝原因", mainProductId);
 
@@ -261,10 +270,10 @@ class ProductPublishImageTest {
         assertEquals(HttpStatus.OK, editResp.getStatusCode(), "本人编辑应成功");
 
         Map<?, ?> vo = asMap(data(editResp));
-        assertEquals("PENDING_REVIEW", vo.get("status"), "在售商品被编辑后必须重新进入待审核");
+        assertEquals("ON_SALE", vo.get("status"), "干净内容被编辑后重审应直接 PASS 回到在售");
         assertNull(vo.get("rejectReason"), "重新提交后应清空历史拒绝原因（注意：updateById 清不掉，靠 UpdateWrapper）");
-        assertEquals("PENDING_REVIEW", jdbcTemplate.queryForObject(
-                "SELECT status FROM product WHERE id = ?", String.class, mainProductId), "库中状态也必须是待审核");
+        assertEquals("ON_SALE", jdbcTemplate.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, mainProductId), "库中状态也必须是在售");
         assertNull(jdbcTemplate.queryForObject(
                 "SELECT reject_reason FROM product WHERE id = ?", String.class, mainProductId),
                 "库中拒绝原因必须被真正清空（null，而不是留着旧值）");
@@ -279,6 +288,10 @@ class ProductPublishImageTest {
         deleteProductId = createProduct("P4 删除规则-" + SUFFIX);
         assertNotNull(statusProductId);
         assertNotNull(deleteProductId);
+        // P7：发布即同步审核，干净内容直接落 ON_SALE
+        assertEquals("ON_SALE", jdbcTemplate.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, statusProductId),
+                "发布经同步审核应直接落为在售");
 
         Map<String, Object> toOffShelf = new LinkedHashMap<>();
         toOffShelf.put("status", "OFF_SHELF");
@@ -287,11 +300,12 @@ class ProductPublishImageTest {
         Map<String, Object> toOnSale = new LinkedHashMap<>();
         toOnSale.put("status", "ON_SALE");
 
-        // 待审核期间不允许直接下架（只有已上架才谈得上下架）
-        assertEquals(400, code(put("/products/" + statusProductId + "/status", toOffShelf, tokenA)),
-                "待审核商品不允许直接下架");
+        // 在售商品不允许卖家直接"送审"：PENDING_REVIEW 只能由下架后的重新申请上架触发
+        // （否则审核入口就不止审核链路一处，总指令第四十三条的"唯一上架入口"会被绕开）
+        assertEquals(400, code(put("/products/" + statusProductId + "/status", toPending, tokenA)),
+                "在售商品不允许直接置回待审核");
 
-        // 在售 → 下架：允许
+        // 在售 → 下架：允许（卖家自主动作，不触发审核）
         prepareStatus(statusProductId, "ON_SALE");
         ResponseEntity<Map> offResp = put("/products/" + statusProductId + "/status", toOffShelf, tokenA);
         assertEquals(HttpStatus.OK, offResp.getStatusCode(), "在售商品下架应成功: " + offResp.getBody());
@@ -299,12 +313,16 @@ class ProductPublishImageTest {
         assertEquals("OFF_SHELF", jdbcTemplate.queryForObject(
                 "SELECT status FROM product WHERE id = ?", String.class, statusProductId));
 
-        // 已下架 → 重新申请上架：允许（回到待审核，而不是直接回在售）
+        // 已下架 → 重新申请上架：允许 —— 触发重审（P7），干净内容直接落回在售
         ResponseEntity<Map> reResp = put("/products/" + statusProductId + "/status", toPending, tokenA);
         assertEquals(HttpStatus.OK, reResp.getStatusCode(), "已下架商品重新申请上架应成功: " + reResp.getBody());
-        assertEquals("PENDING_REVIEW", asMap(data(reResp)).get("status"), "重新申请后应回到待审核");
+        assertEquals("ON_SALE", asMap(data(reResp)).get("status"), "重新申请上架重审通过应落回在售");
+        assertEquals("ON_SALE", jdbcTemplate.queryForObject(
+                "SELECT status FROM product WHERE id = ?", String.class, statusProductId),
+                "库中状态必须是 ON_SALE（重审在同一事务内完成）");
 
-        // 关键防线：不允许把待审核直接改成在售（否则等于绕过整套审核）
+        // 关键防线（P4 定、P7 仍成立）：不允许把待审核直接改成在售（否则等于绕过整套审核）
+        prepareStatus(statusProductId, "PENDING_REVIEW");
         assertEquals(400, code(put("/products/" + statusProductId + "/status", toOnSale, tokenA)),
                 "禁止把审核中的商品直接置为在售");
 
@@ -373,7 +391,10 @@ class ProductPublishImageTest {
 
     // ------------------------------------------------------------------ 工具方法
 
-    /** 直接改库来"造"出某个状态：审核链路要到 P7/P8 才有，P4 只能这样准备前置状态 */
+    /**
+     * 直接改库来"造"出某个前置状态（沿用 P3~P6 的做法，待 P11 换真实链路后清理）。
+     * P7 起发布即同步审核直接落终态，"待审核 / 交易中"这类中间态只能这样显式造出来。
+     */
     private void prepareStatus(Long productId, String status) {
         jdbcTemplate.update("UPDATE product SET status = ? WHERE id = ?", status, productId);
     }

@@ -32,6 +32,7 @@ import com.campus.market.mapper.UserMapper;
 import com.campus.market.security.LoginUser;
 import com.campus.market.security.SecurityUtils;
 import com.campus.market.service.ImageStorageService;
+import com.campus.market.service.ProductAuditService;
 import com.campus.market.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 商品服务实现 —— P4（发布 / 图片 / 编辑 / 删除 / 下架 / 我的商品）+ P5（公开市场浏览）。
+ * 商品服务实现 —— P4（发布 / 图片 / 编辑 / 删除 / 下架 / 我的商品）+ P5（公开市场浏览）
+ * + P7（发布 / 编辑 / 重新申请上架三处触发<b>同步审核</b>）。
  *
  * <p>权限与一致性落点（总指令第二十五、二十七、四十三条）：
  * <ul>
@@ -61,12 +63,22 @@ import java.util.stream.Collectors;
  *       管理员天然放行，本人之外一律 403；</li>
  *   <li><b>公开浏览（P5）</b>：可见性只认 {@link ProductStatus#isPubliclyVisible()}，
  *       由本类的 {@link #listPublic} 与 {@link #getDetail} 强制，<b>不接受入参覆盖</b>；</li>
- *   <li>发布即 {@code PENDING_REVIEW}，不进公开市场；</li>
- *   <li>编辑一律重新进入 {@code PENDING_REVIEW}（防"过审后偷改内容"）；</li>
+ *   <li><b>发布即 {@code PENDING_REVIEW} 并在同一事务内跑一次同步审核</b>（P7）：
+ *       审核链路把 {@code PENDING_REVIEW} 推到终态（{@code ON_SALE / REJECTED / MANUAL_REVIEW}），
+ *       所以"发布"返回的状态是<b>审核后的终态</b>而不是"待审核"。未通过审核的商品不进公开市场；</li>
+ *   <li><b>编辑一律重新进入 {@code PENDING_REVIEW} 并重跑审核</b>（P4 定"重审"、P7 接手落地）
+ *       —— 防"过审后偷改内容"；</li>
+ *   <li><b>重新申请上架（{@code OFF_SHELF → PENDING_REVIEW}）同样重跑审核</b>（P7）：
+ *       这条分支在 P4 的注释里就写着"必须由审核链路驱动"；</li>
  *   <li>删除：在售须先下架，交易中/已售出锁死；</li>
  *   <li>分类校验：发布 / 改分类时，分类必须存在且启用；已停用分类里的存量商品
  *       编辑其他字段时不受影响（只有"换到该分类"或"新建商品选该分类"才被拦）。</li>
  * </ul>
+ *
+ * <p><b>审核链路为什么不写在本类</b>（总指令第二十九条 + 架构 §七）：
+ * 本类只负责"提交送审"这一动作，具体打分、结论映射、{@code product_audit} 留痕
+ * 全部委托给 {@link ProductAuditService}。这样才能保证"能把商品置成 {@code ON_SALE} 的
+ * 自动化入口"<b>全系统只有一处</b>（总指令第四十三条）。
  *
  * <p><b>关于"清空字段"的实现细节（P4 踩坑，务必保留）</b>：
  * {@code updateById(entity)} 的默认字段策略是 {@code NOT_NULL} —— <b>实体里的 null 不会写进 SQL</b>。
@@ -79,6 +91,7 @@ import java.util.stream.Collectors;
  * {@link #getDetail} 是<b>对外</b>入口（做可见性校验 + 计浏览量）；
  * {@link #reloadDetail} 是<b>内部</b>入口（写操作成功后回读，不校验、不计数）。
  * 若内部也调 getDetail，一旦商品恰好是"公开 + 访问者非本人"的组合就会把浏览量算错。
+ * P7 的审核结束后也必须走 {@code reloadDetail} —— <b>不能</b>用"审核一下"把浏览量刷高。
  */
 @Slf4j
 @Service
@@ -93,6 +106,12 @@ public class ProductServiceImpl implements ProductService {
     private final FavoriteMapper favoriteMapper;
     private final ImageStorageService imageStorageService;
     private final UploadProperties uploadProperties;
+    /**
+     * 审核编排服务（P7）。<b>注意依赖方向</b>：{@code ProductService → ProductAuditService}，
+     * 而 {@code ProductAuditService} <b>不</b>反向依赖 {@code ProductService}（否则成环）——
+     * 回读详情由本类在审核返回后自己走 {@link #reloadDetail}。
+     */
+    private final ProductAuditService productAuditService;
 
     /** MySQL 的 LIKE 默认转义字符就是反斜杠，因此只需把用户输入里的通配符转义掉即可（见 #escapeLike） */
     private static final String LIKE_ESCAPE_CHARS = "\\%_";
@@ -122,7 +141,13 @@ public class ProductServiceImpl implements ProductService {
         log.info("[product] 用户 {} 发布商品 id={} title={} category={} 状态=待审核 图片={}张",
                 product.getUserId(), product.getId(), product.getTitle(), category.getName(), sizeOf(images));
 
-        return toVO(product, category.getName(), images);
+        // P7：发布即同步审核（P7 开工指令 §五 参数 B）—— 审核链路在**同一事务内**
+        // 把 PENDING_REVIEW 推到终态（ON_SALE / REJECTED / MANUAL_REVIEW），跑完即返回最终状态。
+        // 之所以必须回读（reloadDetail）而不是拿手里的 product 组 VO：
+        // 上面那个 product 对象的 status 还是 PENDING_REVIEW，用它组 VO 会把审核结果吞掉。
+        productAuditService.audit(product.getId());
+
+        return reloadDetail(product.getId());
     }
 
     @Override
@@ -162,6 +187,10 @@ public class ProductServiceImpl implements ProductService {
         log.info("[product] 用户 {} 编辑商品 id={} 状态 {} -> 待审核（重新审核）图片={}",
                 SecurityUtils.getCurrentUserId(), id, before, images == null ? "未改动" : sizeOf(images) + "张");
 
+        // P7：编辑即重审 —— 上面已把状态落回 PENDING_REVIEW 并清空历史拒绝原因，
+        // 这里紧接着跑一次同步审核（同一事务），让它直接落终态，否则商品会卡在待审核。
+        productAuditService.audit(id);
+
         // 重新查一次：update 走的是 wrapper 而非实体，实体上的 updateTime 不会由元对象处理器回填，
         // 以库中真实值为准再组 VO，避免前端拿到过期的更新时间。
         // 这里必须走 reloadDetail 而不是 getDetail：后者会做可见性校验并计浏览量，
@@ -193,6 +222,13 @@ public class ProductServiceImpl implements ProductService {
 
         log.info("[product] 用户 {} 变更商品 id={} 状态 {} -> {}",
                 SecurityUtils.getCurrentUserId(), id, current, target);
+
+        // P7：重新申请上架（OFF_SHELF → PENDING_REVIEW）由审核链路接手落终态 ——
+        // 这条分支在 P4 的注释里就写着"必须由审核链路驱动"，P7 正是来接手它的。
+        // 下架（ON_SALE → OFF_SHELF）不触发审核：下架是卖家的自主动作，不是一次送审。
+        if (target == ProductStatus.PENDING_REVIEW) {
+            productAuditService.audit(id);
+        }
 
         return reloadDetail(id);
     }
@@ -691,22 +727,6 @@ public class ProductServiceImpl implements ProductService {
                 .eq(ProductImage::getProductId, productId)
                 .orderByAsc(ProductImage::getSortOrder)
                 .orderByAsc(ProductImage::getId));
-    }
-
-    private ProductVO toVO(Product product, String categoryName, List<String> images) {
-        ProductVO vo = ProductVO.from(product);
-        vo.setCategoryName(categoryName);
-        if (images != null) {
-            List<ProductImageVO> imageVOs = new ArrayList<>();
-            for (int i = 0; i < images.size(); i++) {
-                ProductImageVO imageVO = new ProductImageVO();
-                imageVO.setUrl(images.get(i));
-                imageVO.setSortOrder(i);
-                imageVOs.add(imageVO);
-            }
-            vo.setImages(imageVOs);
-        }
-        return vo;
     }
 
     private int sizeOf(List<String> images) {

@@ -38,12 +38,23 @@
         </template>
       </el-table-column>
 
+      <!-- P7：拒绝原因只对发布者可见（后端只在本人的接口里返回该字段），帮助用户知道改什么 -->
+      <el-table-column label="拒绝原因" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.status === PRODUCT_STATUS.REJECTED && row.rejectReason" class="reject-reason">
+            {{ row.rejectReason }}
+          </span>
+          <span v-else class="no-image">—</span>
+        </template>
+      </el-table-column>
+
       <el-table-column label="更新时间" width="170">
         <template #default="{ row }">{{ row.updateTime }}</template>
       </el-table-column>
 
-      <el-table-column label="操作" width="240" fixed="right">
+      <el-table-column label="操作" width="300" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" size="small" @click="openAuditDialog(row)">审核记录</el-button>
           <el-button v-if="canEdit(row)" link type="primary" size="small" @click="goEdit(row)">编辑</el-button>
           <el-button v-if="row.status === PRODUCT_STATUS.ON_SALE" link type="warning" size="small"
                      @click="handleOffShelf(row)">下架</el-button>
@@ -70,18 +81,41 @@
         @current-change="handlePageChange"
       />
     </div>
+
+    <!-- P7：审核记录对话框（GET /products/{id}/audits，仅所有者可查） -->
+    <el-dialog v-model="auditDialogVisible" :title="`审核记录 — ${auditProduct?.title || ''}`" width="720px">
+      <el-table v-loading="auditLoading" :data="auditRecords" style="width: 100%">
+        <el-table-column prop="auditTime" label="审核时间" width="170" />
+        <el-table-column label="结论" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.auditResult === 'PASS' ? 'success' : row.auditResult === 'REJECT' ? 'danger' : 'warning'"
+                    size="small">{{ row.auditResultLabel }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="auditSourceLabel" label="来源" width="90" />
+        <el-table-column prop="auditComment" label="审核意见" min-width="240" show-overflow-tooltip />
+        <template #empty>
+          <el-empty description="该商品暂无审核记录" />
+        </template>
+      </el-table>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
 /**
- * 我的商品页 —— P4。
+ * 我的商品页 —— P4 落地 · P7 扩展。
  *
  * 「按状态分组」的实现方式：
  *   标签页 = 业务分组（分组 → 一组后端状态枚举），分组计数来自 GET /products/my/stats。
  *   之所以不直接按枚举一状态一个标签，是因为业务上"待审核"要同时涵盖
- *   待审核 / AI审核中 / 人工复核中（后续 P8 会出现后两个状态），
- *   否则商品一旦进入 AI 审核就会从"待审核"标签下消失，用户会以为商品丢了。
+ *   待审核 / AI审核中 / 人工复核中（P7 起同步审核让前两个成事务内瞬时态，
+ *   但 MANUAL_REVIEW（转人工复核）会真实停留，分组逻辑保持不变）。
+ *
+ * P7 扩展：
+ *   - 列表新增「拒绝原因」列（REJECTED 行展示 rejectReason，仅所有者可见）；
+ *   - 操作列新增「审核记录」入口（GET /products/{id}/audits），可查看每次发布 /
+ *     编辑 / 重新申请的审核结论与意见。
  *
  * 状态文案一律用后端返回的 statusLabel，前端不自行翻译枚举（总指令第二十七条）。
  * 按钮的显示只是体验优化，真正的权限与状态校验都在后端（总指令第二十五条）。
@@ -89,7 +123,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
-import { deleteProduct, getMyProductStats, listMyProducts, updateProductStatus } from '@/api/product'
+import { deleteProduct, getMyProductStats, getProductAudits, listMyProducts, updateProductStatus } from '@/api/product'
 import { PRODUCT_STATUS } from '@/constants/enums'
 
 const router = useRouter()
@@ -210,6 +244,27 @@ function goEdit(row) {
   router.push(`/products/${row.id}/edit`)
 }
 
+// ------------------------------------------------------------------ 审核记录（P7）
+
+const auditDialogVisible = ref(false)
+const auditLoading = ref(false)
+const auditRecords = ref([])
+const auditProduct = ref(null)
+
+async function openAuditDialog(row) {
+  auditProduct.value = row
+  auditDialogVisible.value = true
+  auditLoading.value = true
+  auditRecords.value = []
+  try {
+    auditRecords.value = (await getProductAudits(row.id)) || []
+  } catch (e) {
+    ElMessage.error(e.message || '审核记录加载失败')
+  } finally {
+    auditLoading.value = false
+  }
+}
+
 async function handleOffShelf(row) {
   try {
     await ElMessageBox.confirm(`确定要下架「${row.title}」吗？下架后其他同学将看不到该商品。`, '下架确认', {
@@ -221,8 +276,8 @@ async function handleOffShelf(row) {
     return
   }
   try {
-    await updateProductStatus(row.id, PRODUCT_STATUS.OFF_SHELF)
-    ElMessage.success('商品已下架')
+    const updated = await updateProductStatus(row.id, PRODUCT_STATUS.OFF_SHELF)
+    ElMessage.success(updated?.responseMessage || '商品已下架')
     await refresh()
   } catch (e) {
     ElMessage.error(e.message || '下架失败')
@@ -241,8 +296,9 @@ async function handleReApply(row) {
     return
   }
   try {
-    await updateProductStatus(row.id, PRODUCT_STATUS.PENDING_REVIEW)
-    ElMessage.success('商品已重新提交审核')
+    // P7：重新申请上架会触发同步审核并直接落终态，提示语用后端返回的结论原文
+    const updated = await updateProductStatus(row.id, PRODUCT_STATUS.PENDING_REVIEW)
+    ElMessage.success(updated?.responseMessage || '商品已重新提交审核')
     await refresh()
   } catch (e) {
     ElMessage.error(e.message || '操作失败')

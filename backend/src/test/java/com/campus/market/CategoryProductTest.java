@@ -39,11 +39,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li><b>非管理员不能建分类</b> → {@link #nonAdminCannotCreateCategory}</li>
  * </ol>
  *
- * <p>另覆盖商品基础链路：发布(待审核) → 我的列表 → 详情 → 编辑 → 删除，
+ * <p>另覆盖商品基础链路：发布 → 我的列表 → 详情 → 编辑 → 删除，
  * 以及越权防护（他人商品 403）与非法分类（不存在 / 停用）校验。
  *
- * <p><b>P4 同步说明</b>：商品发布落地状态由 P3 的 {@code DRAFT} 改为 {@code PENDING_REVIEW}
- * （P4 任务书 + 项目负责人确认），故本类中"创建即草稿"的断言已同步更新。
+ * <p><b>状态口径演进（务必连起来读）</b>：
+ * P3 发布落 {@code DRAFT} → P4 改为落 {@code PENDING_REVIEW} → <b>P7 起发布即同步审核</b>，
+ * 商品在发布请求内就跑完审核并落到终态（本类夹具内容干净，故为 {@code ON_SALE}）。
+ * 因此本类中"发布即待审核"的断言已同步为"发布即通过上架"；
+ * 凡需要"待审核 / 已下架"这类前置状态的用例，一律用 {@link #prepareStatus} 显式造出来
+ * （真实审核链路的行为由 P7 的 {@code ProductAuditTest} 验收）。
  *
  * <p>前提：MySQL 容器在 3308 运行，schema.sql 与 init_data.sql 已执行。
  * 测试数据统一 p3t_ 前缀，@AfterAll 物理清理，不留脏数据。
@@ -225,8 +229,10 @@ class CategoryProductTest {
         ResponseEntity<Map> detail = get("/products/" + productAId, tokenA);
         assertEquals(HttpStatus.OK, detail.getStatusCode());
         Map<?, ?> vo = asMap(data(detail));
-        assertEquals("PENDING_REVIEW", vo.get("status"), "P4 起发布的商品一律进入待审核");
-        assertEquals("待审核", vo.get("statusLabel"), "状态必须带中文文案");
+        // P7：发布即同步审核 —— 本夹具的商品内容干净（描述含标题实词、价格正常），
+        // 审核结论为 PASS，发布返回时商品已直接落在售，不再有"停在待审核"的中间态
+        assertEquals("ON_SALE", vo.get("status"), "P7 起发布即同步审核，干净商品发布后直接通过并上架");
+        assertEquals("在售", vo.get("statusLabel"), "状态必须带中文文案");
         assertEquals(userA + "_nick", vo.get("sellerNickname"), "详情应带卖家昵称");
         assertNotNull(vo.get("categoryName"), "详情应带分类名");
 
@@ -236,13 +242,14 @@ class CategoryProductTest {
         Map<?, ?> page = asMap(data(myList));
         assertTrue(((Number) page.get("total")).longValue() >= 1, "我的商品列表应有记录");
 
-        // 编辑
+        // 编辑（P7：编辑即重审，同一事务内重新出结论；本夹具内容仍干净 → 重新通过，仍在售）
         Map<String, Object> upd = productBody(childCatId, "测试商品A-改" + SUFFIX);
         ResponseEntity<Map> updResp = put("/products/" + productAId, upd, tokenA);
         assertEquals(HttpStatus.OK, updResp.getStatusCode(), "本人编辑商品应成功");
         assertEquals("测试商品A-改" + SUFFIX, asMap(data(updResp)).get("title"));
 
-        // 删除（逻辑删除）
+        // 删除（逻辑删除）。P4 删除守卫：在售商品必须先下架，故这里显式造出"已下架"前置状态
+        prepareStatus(productAId, "OFF_SHELF");
         assertEquals(HttpStatus.OK, delete("/products/" + productAId, tokenA).getStatusCode());
 
         // 删除后详情 → 410
@@ -267,7 +274,11 @@ class CategoryProductTest {
         // B 删 A 的商品 → 403
         assertEquals(HttpStatus.FORBIDDEN, delete("/products/" + pid, tokenB).getStatusCode());
 
-        // B 看 A 的商品详情 → 403（P3 骨架：仅本人或管理员可见）
+        // B 看 A 的商品详情 → 403
+        // P5 起可见性随状态变化：ON_SALE / TRADING 任何人可看，其余状态仅本人 / 管理员可见。
+        // 这里验的是"非公开商品不外泄"，所以显式造出"待审核"前置状态 ——
+        // P7 起发布即同步审核，本夹具商品发布后会直接落到售，不再天然停在待审核。
+        prepareStatus(pid, "PENDING_REVIEW");
         assertEquals(HttpStatus.FORBIDDEN, get("/products/" + pid, tokenB).getStatusCode());
 
         // 管理员可以看（requireOwner 对管理员放行）
@@ -342,6 +353,18 @@ class CategoryProductTest {
             return null;
         }
         return idOf(data(resp));
+    }
+
+    /**
+     * 直接改库"造"出某个商品状态（前置夹具，不是被测行为）。
+     *
+     * <p><b>P7 起发布即同步审核</b>，商品在发布请求返回时就已经是审核后的终态
+     * （本类夹具的内容是干净的，所以会落到 {@code ON_SALE}），
+     * 不再存在"停在待审核"的可观察中间态。因此凡需要"待审核 / 已下架"等前置状态的用例，
+     * 都只能在这里显式造出来。真实链路的审核行为由 P7 的 {@code ProductAuditTest} 负责验收。
+     */
+    private void prepareStatus(Long productId, String status) {
+        jdbcTemplate.update("UPDATE product SET status = ? WHERE id = ?", status, productId);
     }
 
     @SuppressWarnings("unchecked")

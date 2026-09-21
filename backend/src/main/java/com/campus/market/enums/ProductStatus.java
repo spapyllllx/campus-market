@@ -76,4 +76,51 @@ public enum ProductStatus {
     public boolean isDeletable() {
         return this != ON_SALE && this != TRADING && this != SOLD;
     }
+
+    /**
+     * <b>合法流转判定（P7 落地）—— 全系统唯一的"状态机真值表"。</b>
+     *
+     * <p>为什么需要它（总指令第二十八条、第四十三条 + P7 执行纪律第 5 条）：
+     * 改变 {@code product.status} 的路径不止一条（卖家自主流转、审核链路、P9 人工复核），
+     * 如果各自写一份 if，迟早会出现"某条路能直接把商品置成 ON_SALE"。
+     * 把真值表收口到一个静态方法里，任何新增的写状态路径都必须先过这里。
+     *
+     * <p>真值表（与类注释的状态机图、{@code docs/接口契约.md} §4.1 一一对应）：
+     * <pre>
+     * DRAFT          → PENDING_REVIEW                                  提交
+     * PENDING_REVIEW → AI_REVIEWING | REJECTED | MANUAL_REVIEW         审核链路启动 / 直接出结论
+     * AI_REVIEWING   → APPROVED | REJECTED | MANUAL_REVIEW             三种审核结论
+     * APPROVED       → ON_SALE | REJECTED                              同事务上架 / 复核改判
+     * MANUAL_REVIEW  → APPROVED | REJECTED | PENDING_REVIEW            P9 人工结论 / 卖家编辑重审
+     * REJECTED       → PENDING_REVIEW                                  卖家编辑后重审
+     * ON_SALE        → OFF_SHELF | TRADING | PENDING_REVIEW            下架 / 进入交易 / 编辑重审
+     * OFF_SHELF      → PENDING_REVIEW                                  重新申请上架 / 编辑重审
+     * TRADING        → SOLD | OFF_SHELF                                交易完成 / 交易中下架
+     * SOLD           → （终态，无出边）
+     * </pre>
+     *
+     * <p><b>注意它不替代更窄的规则</b>：{@code PUT /products/{id}/status} 只允许卖家自主的两条
+     * （{@code ON_SALE → OFF_SHELF}、{@code OFF_SHELF → PENDING_REVIEW}），
+     * 这里判"合法"只是必要条件、不是充分条件 —— 卖家侧仍要再过一遍自己的窄规则。
+     * 反过来，本方法就是"审核链路能写哪些状态"的充分依据。
+     *
+     * <p>同一状态、任一 null 一律返回 {@code false}（"没变化"不是一次流转）。
+     */
+    public static boolean isLegalTransition(ProductStatus from, ProductStatus to) {
+        if (from == null || to == null || from == to) {
+            return false;
+        }
+        return switch (from) {
+            case DRAFT -> to == PENDING_REVIEW;
+            case PENDING_REVIEW -> to == AI_REVIEWING || to == REJECTED || to == MANUAL_REVIEW;
+            case AI_REVIEWING -> to == APPROVED || to == REJECTED || to == MANUAL_REVIEW;
+            case APPROVED -> to == ON_SALE || to == REJECTED;
+            case MANUAL_REVIEW -> to == APPROVED || to == REJECTED || to == PENDING_REVIEW;
+            case REJECTED -> to == PENDING_REVIEW;
+            case ON_SALE -> to == OFF_SHELF || to == TRADING || to == PENDING_REVIEW;
+            case OFF_SHELF -> to == PENDING_REVIEW;
+            case TRADING -> to == SOLD || to == OFF_SHELF;
+            case SOLD -> false;
+        };
+    }
 }

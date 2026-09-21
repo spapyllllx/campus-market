@@ -3,11 +3,13 @@ package com.campus.market.controller;
 import com.campus.market.common.PageQuery;
 import com.campus.market.common.PageResult;
 import com.campus.market.common.Result;
+import com.campus.market.dto.AuditRecordVO;
 import com.campus.market.dto.ProductQuery;
 import com.campus.market.dto.ProductSaveRequest;
 import com.campus.market.dto.ProductStatusUpdateRequest;
 import com.campus.market.dto.ProductVO;
 import com.campus.market.enums.ProductStatus;
+import com.campus.market.service.ProductAuditService;
 import com.campus.market.service.ProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,22 +27,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 商品接口 —— 公开浏览（P5）+ 发布 / 我的商品 / 详情 / 编辑 / 删除 / 状态变更（P4）。
+ * 商品接口 —— 公开浏览（P5）+ 发布 / 我的商品 / 详情 / 编辑 / 删除 / 状态变更（P4）
+ * + 审核留痕查询（P7）。
  *
  * <p>职责边界：
  * <ul>
  *   <li><b>公开只读</b>（P5，游客可访问，见 {@code SecurityConfig#PUBLIC_GET}）：
  *       {@code GET /products}（商品广场：搜索/筛选/排序/分页）、
  *       {@code GET /products/{id}}（详情，在售与交易中的商品任何人可看）；</li>
- *   <li><b>登录用户</b>（P4）：发布即待审核、编辑重审、下架/重新申请、删除、图片上传、
- *       以及 {@code /products/my} 系列的「我的商品」；</li>
+ *   <li><b>登录用户</b>（P4）：发布即送审（P7 起同步出结论）、编辑重审、下架/重新申请、删除、
+ *       图片上传，以及 {@code /products/my} 系列的「我的商品」；</li>
+ *   <li><b>登录用户</b>（P7）：{@code GET /products/{id}/audits} 查该商品的审核记录（<b>仅所有者</b>）；</li>
  *   <li>图片上传单独放在 {@link ProductImageController}（multipart 与 JSON 混在一个类里可读性差）。</li>
  * </ul>
  *
- * <p><b>Controller 不判断"什么状态算公开"</b> —— 那是 {@code ProductService} 的职责
+ * <p><b>Controller 不判断"什么状态算公开"、也不做审核判定</b> ——
+ * 前者是 {@code ProductService} 的职责，后者是 {@code ProductAuditService} 的职责
  * （总指令第二十九条：业务规则不散落在 Controller）。这里只负责把查询参数绑成对象、
- * 把结果套进统一返回结构；非法枚举值由 Spring 的类型转换失败 →
- * {@code MethodArgumentTypeMismatchException} → 400（见接口契约 7.9）。
+ * 把结果套进统一返回结构；唯一的"业务味道"是 {@link #auditOutcomeMessage}，
+ * 它只把<b>已由后端定好的状态</b>翻成一句提示文案（展示层措辞，不含任何判断）。
+ * 非法枚举值由 Spring 的类型转换失败 → {@code MethodArgumentTypeMismatchException} → 400（见接口契约 7.9）。
  */
 @RestController
 @RequestMapping("/products")
@@ -48,6 +54,7 @@ import java.util.Map;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductAuditService productAuditService;
 
     /**
      * <b>公开商品列表</b>（P5，游客可访问）—— 商品广场 / 搜索结果。
@@ -68,10 +75,18 @@ public class ProductController {
         return Result.ok(productService.listPublic(query));
     }
 
-    /** 发布商品（P4 行为：提交后进入「待审核」，不公开） */
+    /**
+     * 发布商品。
+     *
+     * <p><b>P7 起发布即同步审核</b>：提交后在同一请求内跑一次审核器，
+     * 返回的商品状态已经是<b>审核后的终态</b>（在售 / 审核拒绝 / 人工复核中），
+     * 不再是"待审核"。因此这里的提示文案必须按<b>返回状态</b>生成，
+     * 不能写死成"等待平台审核"（那会让用户以为商品还在排队，其实已经被拒或已上架）。
+     */
     @PostMapping
     public Result<ProductVO> create(@Valid @RequestBody ProductSaveRequest request) {
-        return Result.ok("商品已提交，正在等待平台审核", productService.create(request));
+        ProductVO vo = productService.create(request);
+        return Result.ok(auditOutcomeMessage(vo), vo);
     }
 
     /**
@@ -107,19 +122,47 @@ public class ProductController {
         return Result.ok(productService.getDetail(id));
     }
 
-    /** 编辑商品（交易中 / 已售出不可编辑；编辑后重新进入待审核） */
+    /**
+     * 编辑商品（交易中 / 已售出不可编辑）。
+     *
+     * <p><b>P7 起编辑即重审且同步出结论</b>：编辑会先把商品置回待审核，
+     * 紧接着在同一事务内跑一次审核器，所以返回状态同样是<b>审核后的终态</b>。
+     */
     @PutMapping("/{id}")
     public Result<ProductVO> update(@PathVariable Long id, @Valid @RequestBody ProductSaveRequest request) {
-        return Result.ok("商品修改成功，已重新提交审核", productService.update(id, request));
+        ProductVO vo = productService.update(id, request);
+        return Result.ok(auditOutcomeMessage(vo), vo);
     }
 
-    /** 变更商品状态（P4：下架 / 重新申请上架） */
+    /**
+     * 变更商品状态。
+     *
+     * <p>P4 只开放两条卖家自主流转：
+     * <ul>
+     *   <li>{@code ON_SALE → OFF_SHELF}（下架）—— 不送审，返回状态恒为「已下架」；</li>
+     *   <li>{@code OFF_SHELF → PENDING_REVIEW}（重新申请上架）—— <b>P7 起由审核链路接手</b>，
+     *       返回状态是审核后的终态。</li>
+     * </ul>
+     */
     @PutMapping("/{id}/status")
     public Result<ProductVO> changeStatus(@PathVariable Long id,
                                           @Valid @RequestBody ProductStatusUpdateRequest request) {
         ProductVO vo = productService.changeStatus(id, request);
-        String message = request.getStatus() == ProductStatus.OFF_SHELF ? "商品已下架" : "商品已重新提交审核";
-        return Result.ok(message, vo);
+        return Result.ok(auditOutcomeMessage(vo), vo);
+    }
+
+    /**
+     * 查询某商品的审核记录（{@code audit_time} 倒序）—— P7 新增（P7 开工指令 §五 参数 G）。
+     *
+     * <p><b>仅商品所有者可见</b>（游客 401、他人 403；管理员经 {@code requireOwner} 天然放行，
+     * P9 会再放宽给管理员后台）。归属校验在服务层完成，Controller 只做转发。
+     *
+     * <p>本接口的存在意义：让"审核确实写进了 {@code product_audit}"这件事能在
+     * <b>接口层与浏览器层</b>被验收，而不是只能查库；P9 后台可直接复用同一查询逻辑。
+     */
+    @GetMapping("/{id}/audits")
+    public Result<List<AuditRecordVO>> audits(@PathVariable Long id) {
+        return Result.ok(productAuditService.listByProduct(id));
     }
 
     /** 删除商品（逻辑删除；在售须先下架；交易中 / 已售出不可删除） */
@@ -127,5 +170,36 @@ public class ProductController {
     public Result<Void> delete(@PathVariable Long id) {
         productService.delete(id);
         return Result.ok("商品已删除", null);
+    }
+
+    /**
+     * 按<b>审核后的商品状态</b>生成面向用户的提示文案（P7）。
+     *
+     * <p>为什么文案放后端而不是前端拼（总指令第二十七条 + P7 执行纪律第 4 条）：
+     * "什么状态对应什么说法"是业务语义，前端只能照搬展示；
+     * 一旦前端自己 switch 状态拼文案，就会出现"后端加了新状态、前端提示词没跟上"的静默不一致。
+     * 这里只做<b>展示层</b>的措辞映射，不涉及任何业务判断。
+     *
+     * <p>{@code REJECTED} 会把 {@code rejectReason}（后端已截断到 500 字）拼进文案，
+     * 让用户一眼知道"为什么没通过"；该原因<b>只对本人生效</b>（公开市场接口不返回它）。
+     */
+    private String auditOutcomeMessage(ProductVO vo) {
+        ProductStatus status = vo.getStatus();
+        if (status == null) {
+            return "操作成功";
+        }
+        return switch (status) {
+            case ON_SALE -> "商品已通过审核，已上架到公开市场";
+            case REJECTED -> {
+                String reason = vo.getRejectReason();
+                yield (reason == null || reason.isBlank())
+                        ? "商品未通过审核，请修改后重新提交"
+                        : "商品未通过审核：" + reason;
+            }
+            case MANUAL_REVIEW -> "商品已提交人工复核，请等待管理员处理";
+            case OFF_SHELF -> "商品已下架";
+            case PENDING_REVIEW, AI_REVIEWING -> "商品已提交，正在等待平台审核";
+            default -> "操作成功";
+        };
     }
 }

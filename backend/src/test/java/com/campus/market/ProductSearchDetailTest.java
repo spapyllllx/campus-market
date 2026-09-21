@@ -182,11 +182,12 @@ class ProductSearchDetailTest {
         prepareStatus(rejectedId, "REJECTED");
         prepareStatus(manualId, "MANUAL_REVIEW");
         prepareStatus(offShelfId, "OFF_SHELF");
-        // pendingId 保持发布时的默认状态（PENDING_REVIEW），不额外改
+        // P7 起发布即同步审核，商品不再天然停在 PENDING_REVIEW，这里显式造出该前置状态
+        prepareStatus(pendingId, "PENDING_REVIEW");
 
         assertEquals("PENDING_REVIEW", jdbcTemplate.queryForObject(
                 "SELECT status FROM product WHERE id = ?", String.class, pendingId),
-                "发布即待审核，无需额外造状态");
+                "已显式造出待审核态（P7 发布即同步审核）");
 
         expectedPublicIds = new HashSet<>(List.of(onSaleCheapId, onSaleMidId, onSaleExpensiveId, tradingId));
 

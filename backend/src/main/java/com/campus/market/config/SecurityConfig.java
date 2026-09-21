@@ -97,14 +97,22 @@ public class SecurityConfig {
     };
 
     /**
-     * 路径形态与 {@link #PUBLIC_GET} 相同、但必须保持"需登录"的 GET 接口（P5 新增）。
+     * 路径形态与 {@link #PUBLIC_GET} 相同、但必须保持"需登录"的 GET 接口（P5 新增，P7 扩展）。
      * <b>必须声明在 {@code PUBLIC_GET} 之前</b>，原因见上。
      * （{@code /products/my/stats} 其实有两段、不会被 {@code /products/{id}} 命中，
      * 一并列在这里是为了让"我的商品系列都是私有"这件事一眼可见，而不是靠数路径段数推导。）
+     *
+     * <p><b>P7 新增 {@code /products/{id}/audits}</b>（P7 开工指令 §六 执行纪律第 8 条）：
+     * 它其实是两段路径、<b>不会</b>被 {@code /products/{id}}（只匹配单段）命中，
+     * 但按本项目既有惯例（同形态的私有 GET 也登记进来，让"私有接口"一眼可见），
+     * 仍然显式登记，并由 {@code ProductSearchDetailTest} 补用例钉死顺序敏感这一点。
+     * 安全上它是双保险：即使有人将来把 {@code PUBLIC_GET} 改成 {@code /products/**}，
+     * 它也会因"先命中先生效"而仍然要求登录。
      */
     public static final String[] PRIVATE_GET = {
             "/products/my",
-            "/products/my/stats"
+            "/products/my/stats",
+            "/products/{id}/audits"
     };
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;

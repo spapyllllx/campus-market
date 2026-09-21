@@ -12,8 +12,8 @@
       show-icon
       :closable="false"
       class="audit-tip"
-      title="修改后商品会重新进入「待审核」"
-      description="为防止审核通过后再改动内容，编辑保存后需要再次通过审核才会重新上架。交易中或已售出的商品不可编辑。"
+      title="修改保存后会立即重新审核商品内容"
+      description="为防止审核通过后再改动内容，编辑保存后系统会重新审核：通过即自动重新上架，未通过会给出原因。交易中或已售出的商品不可编辑。"
     />
 
     <ProductForm :product-id="productId" @saved="handleSaved" />
@@ -22,10 +22,12 @@
 
 <script setup>
 /**
- * 编辑商品页 —— P4。
+ * 编辑商品页 —— P4 落地 · P7 更新。
  *
  * 表单直接复用 ProductForm（传 productId 即进入编辑模式，挂载时自动回显）。
  * 页面本身只负责"提示重审规则"与"保存后跳回我的商品"。
+ * P7 行为变化：保存后后端同一事务内重跑审核并直接落终态 ——
+ * 提示语用后端返回的 message 原文（随审核结论变化），前端只按结论选提示类型，不自拼文案。
  */
 import { computed } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -37,8 +39,13 @@ const router = useRouter()
 
 const productId = computed(() => route.params.id)
 
-function handleSaved() {
-  ElMessage.success('商品修改成功，已重新提交审核')
+function handleSaved(saved) {
+  const message = saved?.responseMessage || '商品已保存'
+  if (saved?.status === 'REJECTED' || saved?.status === 'MANUAL_REVIEW') {
+    ElMessage.warning(message)
+  } else {
+    ElMessage.success(message)
+  }
   router.push('/products/my')
 }
 </script>

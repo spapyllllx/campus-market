@@ -54,6 +54,17 @@ request.interceptors.response.use(
       return body
     }
     if (body.code === 200) {
+      // P7：写接口的 message 会随审核结论变化（如「审核通过，商品已上架」
+      // 「商品未通过审核：…」「商品需人工复核」），页面需要它来如实提示用户。
+      // 统一返回结构里 message 与 data 是兄弟节点，拆包时会丢；这里把它挂回 data
+      // （responseMessage，非可枚举，不影响 JSON 序列化与其他展开逻辑），调用方按需读取。
+      if (body.data !== null && typeof body.data === 'object') {
+        Object.defineProperty(body.data, 'responseMessage', {
+          value: body.message,
+          enumerable: false,
+          configurable: true
+        })
+      }
       return body.data
     }
     // HTTP 200 但业务码非 200（本项目一般不出现，兜底也要带上状态码）
