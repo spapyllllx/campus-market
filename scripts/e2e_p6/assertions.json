@@ -1,0 +1,259 @@
+{
+  "passed": 50,
+  "failed": 0,
+  "harness_errors": [],
+  "session": "p6e2e-194610",
+  "run_log": "run_p6e2e-194610.log",
+  "results": [
+    {
+      "ok": true,
+      "label": "游客能打开在售商品详情",
+      "detail": "http://localhost:5173/products/900320"
+    },
+    {
+      "ok": true,
+      "label": "操作区显示「收藏商品」（不是 P5 的禁用占位）",
+      "detail": "收藏商品\n0 人收藏\n联系卖家\n发起交易"
+    },
+    {
+      "ok": true,
+      "label": "游客看到的是未收藏态",
+      "detail": "收藏商品\n0 人收藏\n联系卖家\n发起交易"
+    },
+    {
+      "ok": true,
+      "label": "显示当前收藏数 0",
+      "detail": "0 人收藏"
+    },
+    {
+      "ok": true,
+      "label": "详情表格里有「收藏人数」一行",
+      "detail": "['交易方式', '交易地点', '发布时间', '浏览次数', '收藏人数']"
+    },
+    {
+      "ok": true,
+      "label": "商品主图真实加载（naturalWidth>0，不是破图）",
+      "detail": "480"
+    },
+    {
+      "ok": true,
+      "label": "截图 01_游客_在售详情_可收藏.png（游客视角：可收藏 + 收藏数 0）",
+      "detail": "size=43965"
+    },
+    {
+      "ok": true,
+      "label": "收藏按钮可点（未登录也能触发→引导登录）",
+      "detail": "{'clicked': True}"
+    },
+    {
+      "ok": true,
+      "label": "跳转到登录页",
+      "detail": "http://localhost:5173/login?redirect=/products/900320"
+    },
+    {
+      "ok": true,
+      "label": "登录地址带 redirect（登录后能回到详情页）",
+      "detail": "http://localhost:5173/login?redirect=/products/900320"
+    },
+    {
+      "ok": true,
+      "label": "给出「请先登录后再收藏商品」提示",
+      "detail": "请先登录后再收藏商品"
+    },
+    {
+      "ok": true,
+      "label": "截图 02_游客_点收藏_引导登录.png（未登录点收藏 → 登录页 + redirect）",
+      "detail": "size=25414"
+    },
+    {
+      "ok": true,
+      "label": "登录表单提交成功",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "登录后自动回到原商品详情（redirect 生效）",
+      "detail": "http://localhost:5173/products/900320"
+    },
+    {
+      "ok": true,
+      "label": "登录后仍是未收藏态",
+      "detail": "收藏商品\n0 人收藏\n联系卖家\n发起交易"
+    },
+    {
+      "ok": true,
+      "label": "收藏按钮可点（已登录）",
+      "detail": "{'clicked': True}"
+    },
+    {
+      "ok": true,
+      "label": "按钮变为「已收藏」",
+      "detail": "已收藏\n1 人收藏\n联系卖家\n发起交易"
+    },
+    {
+      "ok": true,
+      "label": "收藏数变为 1",
+      "detail": "1 人收藏"
+    },
+    {
+      "ok": true,
+      "label": "详情表格的收藏人数同步为 1",
+      "detail": "收藏人数\t1 人"
+    },
+    {
+      "ok": true,
+      "label": "截图 03_登录后_已收藏_收藏数1.png（登录并收藏成功：按钮「已收藏」+ 收藏数 1）",
+      "detail": "size=43725"
+    },
+    {
+      "ok": true,
+      "label": "收藏了 1 件，列表显示 1 张卡片",
+      "detail": "['P6E2E989966 九成新机械键盘']"
+    },
+    {
+      "ok": true,
+      "label": "卡片带「在售」状态标签",
+      "detail": "['在售']"
+    },
+    {
+      "ok": true,
+      "label": "在售商品没有置灰遮罩（仍可点进详情）",
+      "detail": "[]"
+    },
+    {
+      "ok": true,
+      "label": "顶部导航出现「我的收藏」入口",
+      "detail": "['商品广场', '发布闲置', '我的商品', '我的收藏', '个人中心']"
+    },
+    {
+      "ok": true,
+      "label": "截图 04_我的收藏_在售条目.png（我的收藏：1 张在售卡片 + 取消收藏按钮）",
+      "detail": "size=29936"
+    },
+    {
+      "ok": true,
+      "label": "卡片上有「取消收藏」按钮",
+      "detail": "{'clicked': True}"
+    },
+    {
+      "ok": true,
+      "label": "取消收藏有二次确认（防误触）",
+      "detail": "{'clicked': True, 'text': '取消收藏'}"
+    },
+    {
+      "ok": true,
+      "label": "取消后显示空状态文案",
+      "detail": "你还没有收藏任何商品"
+    },
+    {
+      "ok": true,
+      "label": "截图 05_我的收藏_取消后空状态.png（取消收藏后的空状态）",
+      "detail": "size=30535"
+    },
+    {
+      "ok": true,
+      "label": "在售商品可被收藏（接口）900320",
+      "detail": "HTTP=200 {'code': 200, 'message': '已加入收藏', 'data': {'id': 900320, 'userId': 900314, 'categoryId': 101, 'categoryName': '教材课本', 'title': 'P6E2E989966 九成新机械键盘', 'description': '宿舍自提，手感很好。P6E2E989966', 'price': 150.0, 'originalPrice': None, 'conditionLevel': 'LIKE_NEW', 'conditionLabel': '几乎全新', 'tradeMethod': 'FACE_TO_FACE', 'tradeMethodLabel': '校内面交', 'tradeLocation': '东区食堂门口', 'coverImage': '/api/"
+    },
+    {
+      "ok": true,
+      "label": "在售商品可被收藏（接口）900321",
+      "detail": "HTTP=200 {'code': 200, 'message': '已加入收藏', 'data': {'id': 900321, 'userId': 900314, 'categoryId': 101, 'categoryName': '教材课本', 'title': 'P6E2E989966 稍后售出的羽毛球拍', 'description': '已经和同学约好。P6E2E989966', 'price': 300.0, 'originalPrice': None, 'conditionLevel': 'LIKE_NEW', 'conditionLabel': '几乎全新', 'tradeMethod': 'FACE_TO_FACE', 'tradeMethodLabel': '校内面交', 'tradeLocation': '东区食堂门口', 'coverImage': None, "
+    },
+    {
+      "ok": true,
+      "label": "在售商品可被收藏（接口）900322",
+      "detail": "HTTP=200 {'code': 200, 'message': '已加入收藏', 'data': {'id': 900322, 'userId': 900314, 'categoryId': 101, 'categoryName': '教材课本', 'title': 'P6E2E989966 稍后下架的四级词汇书', 'description': '翻过前几页。P6E2E989966', 'price': 40.0, 'originalPrice': None, 'conditionLevel': 'LIKE_NEW', 'conditionLabel': '几乎全新', 'tradeMethod': 'FACE_TO_FACE', 'tradeMethodLabel': '校内面交', 'tradeLocation': '东区食堂门口', 'coverImage': '/api/up"
+    },
+    {
+      "ok": true,
+      "label": "3 条收藏全部保留（含已售出 / 已下架）",
+      "detail": "['P6E2E989966 稍后下架的四级词汇书', 'P6E2E989966 稍后售出的羽毛球拍', 'P6E2E989966 九成新机械键盘']"
+    },
+    {
+      "ok": true,
+      "label": "2 条失效商品被置灰并显示原因",
+      "detail": "['该商品已被卖家下架', '该商品已售出']"
+    },
+    {
+      "ok": true,
+      "label": "已售出条目的原因文案正确",
+      "detail": "['该商品已被卖家下架', '该商品已售出']"
+    },
+    {
+      "ok": true,
+      "label": "已下架条目的原因文案正确",
+      "detail": "['该商品已被卖家下架', '该商品已售出']"
+    },
+    {
+      "ok": true,
+      "label": "三条各自显示真实状态（在售 / 已售出 / 已下架）",
+      "detail": "['已下架', '已售出', '在售']"
+    },
+    {
+      "ok": true,
+      "label": "截图 06_我的收藏_失效条目保留.png（失效条目保留 + 置灰 + 原因文案）",
+      "detail": "size=37922"
+    },
+    {
+      "ok": true,
+      "label": "已清空本地登录态（模拟游客）",
+      "detail": "{'cleared': True}"
+    },
+    {
+      "ok": true,
+      "label": "游客直连待审核商品：提示「请先登录后查看」而不是笼统的失败",
+      "detail": "该商品尚未进入公开市场。如果你就是发布者，请先登录后查看"
+    },
+    {
+      "ok": true,
+      "label": "失败态给出「去登录」按钮",
+      "detail": "['去登录', '返回商品广场']"
+    },
+    {
+      "ok": true,
+      "label": "商品信息零泄漏（没有标题）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "截图 07_详情失败态_401游客_去登录.png（401 失败态（游客）：去登录）",
+      "detail": "size=24308"
+    },
+    {
+      "ok": true,
+      "label": "买家再次登录成功（用于验证 403 而非 401）",
+      "detail": "{'ok': True}"
+    },
+    {
+      "ok": true,
+      "label": "他人访问待审核商品：提示只有卖家与管理员能看",
+      "detail": "该商品尚未进入公开市场，只有卖家本人与管理员可以查看"
+    },
+    {
+      "ok": true,
+      "label": "403 不误导用户去登录（已经登录了）",
+      "detail": "['返回商品广场']"
+    },
+    {
+      "ok": true,
+      "label": "商品信息零泄漏（没有标题）",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "截图 08_详情失败态_403他人.png（403 失败态（他人登录）：无权查看）",
+      "detail": "size=24120"
+    },
+    {
+      "ok": true,
+      "label": "已删除商品：提示「商品不存在或已被删除」",
+      "detail": "商品不存在或已被删除"
+    },
+    {
+      "ok": true,
+      "label": "截图 09_详情失败态_410已删除.png（410 失败态（已删除）：商品不存在或已被删除）",
+      "detail": "size=22469"
+    }
+  ]
+}

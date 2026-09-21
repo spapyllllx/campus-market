@@ -3,11 +3,15 @@
     <!-- 加载态 -->
     <el-skeleton v-if="loading" :rows="8" animated />
 
-    <!-- 错误态：403 / 404 / 410 都在这里落地，给出明确出路而不是白屏 -->
+    <!-- 错误态：按「未登录（401）/ 无权（403）/ 已删除（410）」区分文案与出路，
+         而不是三态共用一句兜底（P5 收尾登记、P6 顺手修） -->
     <el-card v-else-if="errorMsg" shadow="never" class="state-card">
       <el-empty :description="errorMsg">
-        <el-button type="primary" @click="router.push('/')">返回商品广场</el-button>
-        <el-button v-if="store.isLogin" @click="router.push('/products/my')">我的商品</el-button>
+        <el-button v-if="errorCode === 401" type="primary" @click="goLogin">去登录</el-button>
+        <el-button :type="errorCode === 401 ? 'default' : 'primary'" @click="router.push('/')">
+          返回商品广场
+        </el-button>
+        <el-button v-if="store.isLogin && errorCode === 401" @click="router.push('/products/my')">我的商品</el-button>
       </el-empty>
     </el-card>
 
@@ -98,6 +102,9 @@
               <el-descriptions-item label="浏览次数">
                 {{ product.viewCount ?? 0 }} 次
               </el-descriptions-item>
+              <el-descriptions-item label="收藏人数">
+                {{ product.favoriteCount ?? 0 }} 人
+              </el-descriptions-item>
             </el-descriptions>
 
             <!-- 卖家信息：买家判断"要不要交易"的依据 -->
@@ -117,16 +124,21 @@
               </div>
             </div>
 
-            <!-- 操作区：P5 只保证"浏览"，收藏/沟通/交易按阶段推进，这里明确标注未开放 -->
+            <!-- 操作区：P6 起「收藏商品」接真实接口；「联系卖家」「发起交易」仍为占位（P10 / P11） -->
             <div class="actions">
               <template v-if="isOwner">
                 <el-button type="primary" @click="router.push(`/products/${product.id}/edit`)">编辑商品</el-button>
                 <el-button @click="router.push('/products/my')">我的商品</el-button>
               </template>
               <template v-else>
-                <el-tooltip content="收藏功能将在 P6 阶段开放" placement="top">
-                  <span><el-button disabled>收藏商品</el-button></span>
-                </el-tooltip>
+                <el-button
+                  :type="product.favorited ? 'warning' : 'default'"
+                  :loading="favLoading"
+                  @click="handleFavorite"
+                >
+                  {{ product.favorited ? '已收藏' : '收藏商品' }}
+                </el-button>
+                <span class="fav-count">{{ product.favoriteCount ?? 0 }} 人收藏</span>
                 <el-tooltip content="平台内沟通将在 P10 阶段开放" placement="top">
                   <span><el-button disabled>联系卖家</el-button></span>
                 </el-tooltip>
@@ -156,11 +168,23 @@
 
 <script setup>
 /**
- * 商品详情页 —— P5。
+ * 商品详情页 —— P5 建页 · P6 接管收藏按钮与失败态文案。
  *
  * 可见性由后端决定，前端只负责把结果如实呈现：
  *  - 在售 / 交易中：游客也能打开（公开市场"列表 → 详情"是主链路）；
- *  - 其余状态：仅本人与管理员，他人 403、游客 401 —— 这时页面显示后端的提示原文 + 返回入口。
+ *  - 其余状态：仅本人与管理员，他人 403、游客 401。
+ *
+ * 【P6-A：失败态文案按后端状态码区分】
+ * 401 / 403 / 410 的下一步动作完全不同（去登录 / 换一件看 / 这件没了），
+ * 之前三态共用后端给的一句话，用户看不出该干什么。
+ * 状态码由 request 拦截器挂在 Error 上（error.status），页面据此选文案与按钮。
+ *
+ * 【P6-B：收藏按钮】
+ *  - 未登录点击 → 引导去登录，并带上 redirect 回到本页（不做静默失败）；
+ *  - 已登录 → 真调接口收藏 / 取消收藏；接口返回**更新后的商品详情**，
+ *    直接替换本地对象，收藏数与按钮态一次到位，不再多发一次详情请求；
+ *  - 收藏数是"有多少人收藏"、按钮态是"我有没有收藏"，两者分开显示。
+ *    卖家看到的是「编辑商品」而不是收藏按钮 —— 自己的商品本来就不能收藏（后端 409）。
  *
  * 展示规则遵守契约 8.3：状态、成色、交易方式一律用后端返回的中文文案
  * （statusLabel / conditionLabel / tradeMethodLabel），前端不自行翻译枚举。
@@ -168,12 +192,14 @@
  * 「发布时间」取 createTime：本项目"发布即创建"，两者同义；
  * product.publish_time 是"进入公开市场的时间"，要到 P7 才会写入，故此处不展示。
  *
- * 收藏 / 联系卖家 / 发起交易三个按钮刻意做成"禁用 + 说明"而不是假按钮：
- * 它们分别属于 P6 / P10 / P11，现在点不动才是诚实的（总指令第三十七条不提前开发后续阶段）。
+ * 「联系卖家」「发起交易」两个按钮仍是"禁用 + 说明"而不是假按钮：
+ * 它们分别属于 P10 / P11，现在点不动才是诚实的（总指令第三十七条不提前开发后续阶段）。
  */
 import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { getProductDetail } from '@/api/product'
+import { addFavorite, removeFavorite } from '@/api/favorite'
 import { PRODUCT_STATUS } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
 
@@ -184,7 +210,9 @@ const store = useUserStore()
 const product = ref(null)
 const loading = ref(false)
 const errorMsg = ref('')
+const errorCode = ref(0)
 const activeIndex = ref(0)
+const favLoading = ref(false)
 
 const imageUrls = computed(() => {
   const list = product.value?.images
@@ -249,15 +277,67 @@ function formatAmount(value) {
 async function load() {
   loading.value = true
   errorMsg.value = ''
+  errorCode.value = 0
   product.value = null
   activeIndex.value = 0
   try {
     product.value = await getProductDetail(route.params.id)
   } catch (e) {
-    // 403（他人未审核商品）/ 404 / 410（已删除）都走这里，直接展示后端给的提示原文
-    errorMsg.value = e.message || '商品加载失败'
+    errorCode.value = e.status || 0
+    errorMsg.value = failureText(e)
   } finally {
     loading.value = false
+  }
+}
+
+/**
+ * 三种失败态各自的文案（P6 修 P5 遗留）。
+ *
+ * 文案要回答"我该怎么办"，而不只是"失败了"：
+ *  - 401：没登录 / 令牌失效 → 「去登录」，登录后回到本页；
+ *    非公开商品对游客也是 401，所以这句对"卖家登录后看自己的待审核商品"同样成立；
+ *  - 403：登录了但不是你的商品 → 说明只有卖家与管理员能看，引导换一件；
+ *  - 410 / 404：商品不存在或已被删除 → 不必再试。
+ * 其余情况（网络异常等）沿用后端/axios 给的提示。
+ */
+function failureText(e) {
+  const status = e?.status
+  if (status === 401) {
+    return '该商品尚未进入公开市场。如果你就是发布者，请先登录后查看'
+  }
+  if (status === 403) {
+    return '该商品尚未进入公开市场，只有卖家本人与管理员可以查看'
+  }
+  if (status === 410 || status === 404) {
+    return '商品不存在或已被删除'
+  }
+  return e?.message || '商品加载失败'
+}
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+/** 收藏 / 取消收藏：未登录先引导登录（带 redirect 回到本页），登录后走真实接口 */
+async function handleFavorite() {
+  if (!store.isLogin) {
+    ElMessage.warning('请先登录后再收藏商品')
+    goLogin()
+    return
+  }
+  favLoading.value = true
+  try {
+    const updated = product.value.favorited
+      ? await removeFavorite(product.value.id)
+      : await addFavorite(product.value.id)
+    // 接口返回的是更新后的完整详情：整对象替换，收藏数与按钮态一次到位
+    product.value = updated
+    ElMessage.success(updated.favorited ? '已加入收藏' : '已取消收藏')
+  } catch (e) {
+    // 409（商品已下架/售出、或自己的商品）等业务失败：直接展示后端文案
+    ElMessage.error(e.message || '操作失败')
+  } finally {
+    favLoading.value = false
   }
 }
 
@@ -442,8 +522,14 @@ watch(product, (val) => {
 
 .actions {
   display: flex;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.fav-count {
+  font-size: 12px;
+  color: #909399;
 }
 
 .section-title {

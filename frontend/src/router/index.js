@@ -49,6 +49,13 @@ const routes = [
     meta: { title: '我的商品', requiresAuth: true }
   },
   {
+    // P6：我的收藏。与「我的商品」是两件事 —— 一个是我发布的，一个是我收藏的。
+    path: '/favorites',
+    name: 'MyFavorites',
+    component: () => import('@/views/MyFavorites.vue'),
+    meta: { title: '我的收藏', requiresAuth: true }
+  },
+  {
     path: '/products/:id/edit',
     name: 'ProductEdit',
     component: () => import('@/views/ProductEdit.vue'),

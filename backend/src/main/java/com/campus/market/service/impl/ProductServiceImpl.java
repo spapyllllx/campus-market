@@ -15,6 +15,7 @@ import com.campus.market.dto.ProductSaveRequest;
 import com.campus.market.dto.ProductStatusUpdateRequest;
 import com.campus.market.dto.ProductVO;
 import com.campus.market.entity.Category;
+import com.campus.market.entity.Favorite;
 import com.campus.market.entity.Product;
 import com.campus.market.entity.ProductImage;
 import com.campus.market.entity.User;
@@ -23,6 +24,7 @@ import com.campus.market.enums.CategoryStatus;
 import com.campus.market.enums.ProductSort;
 import com.campus.market.enums.ProductStatus;
 import com.campus.market.mapper.CategoryMapper;
+import com.campus.market.mapper.FavoriteMapper;
 import com.campus.market.mapper.ProductImageMapper;
 import com.campus.market.mapper.ProductMapper;
 import com.campus.market.mapper.UserCreditMapper;
@@ -88,6 +90,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryMapper categoryMapper;
     private final UserMapper userMapper;
     private final UserCreditMapper userCreditMapper;
+    private final FavoriteMapper favoriteMapper;
     private final ImageStorageService imageStorageService;
     private final UploadProperties uploadProperties;
 
@@ -201,13 +204,18 @@ public class ProductServiceImpl implements ProductService {
         requireDeletableStatus(product);
 
         productMapper.deleteById(id);
-        // 逻辑删除只把 product.deleted 置 1，**不会**触发 product_image 的 ON DELETE CASCADE
-        // （那条约束只在物理删除时生效）。不显式清理就会留下孤儿相册行。
+        // 逻辑删除只把 product.deleted 置 1，**不会**触发 product_image / favorite 的
+        // ON DELETE CASCADE（那两条约束只在物理删除时生效）。不显式清理就会留下孤儿行。
         productImageMapper.delete(new LambdaQueryWrapper<ProductImage>()
                 .eq(ProductImage::getProductId, id));
+        // P6：商品被卖家删除后，其收藏行必须一起清掉 ——
+        // 否则「我的收藏」里会出现指向已删商品的条目：卡片标题、图片全空，
+        // 点进去还只会拿到 410，用户完全不知道发生了什么。
+        int removedFavorites = favoriteMapper.delete(new LambdaQueryWrapper<Favorite>()
+                .eq(Favorite::getProductId, id));
 
-        log.info("[product] 用户 {} 删除商品 id={} title={}（逻辑删除，相册已清理）",
-                SecurityUtils.getCurrentUserId(), id, product.getTitle());
+        log.info("[product] 用户 {} 删除商品 id={} title={}（逻辑删除，相册已清理，关联收藏 {} 条已清理）",
+                SecurityUtils.getCurrentUserId(), id, product.getTitle(), removedFavorites);
     }
 
     @Override
@@ -516,12 +524,16 @@ public class ProductServiceImpl implements ProductService {
      * {@code publiclyVisible && !isOwner} 之外的组合而被误计数，
      * 更糟的是将来有人把守卫条件改松一点就会静默算错。
      * 权限前面已经校验过，计数只属于"被别人看"这一件事。
+     *
+     * <p><b>P6 起本方法是接口方法</b>：收藏 / 取消收藏成功后同样要走这条路径回读
+     * （收藏数变了要回显），而收藏动作绝不能被算成一次浏览。见 {@code ProductService#reloadDetail}。
      */
-    private ProductVO reloadDetail(Long id) {
+    @Override
+    public ProductVO reloadDetail(Long id) {
         return assembleDetail(requireExistingProduct(id));
     }
 
-    /** 详情装配：商品字段 + 分类名 + 卖家昵称/信誉分 + 相册（这些只有详情接口才联查） */
+    /** 详情装配：商品字段 + 分类名 + 卖家昵称/信誉分 + 相册 + 当前用户是否已收藏 */
     private ProductVO assembleDetail(Product product) {
         ProductVO vo = ProductVO.from(product);
 
@@ -535,7 +547,22 @@ public class ProductServiceImpl implements ProductService {
         vo.setSellerCreditScore(loadCreditScore(product.getUserId()));
 
         vo.setImages(loadImages(product.getId()).stream().map(ProductImageVO::from).toList());
+
+        // P6：当前登录用户的收藏状态。用 getCurrentUserIdOrNull —— 详情接口游客也能访问，
+        // 游客拿到 false（按钮显示"收藏商品"，点下去才引导登录），而不是让这里抛 401。
+        vo.setFavorited(isFavoritedByCurrentUser(product.getId()));
         return vo;
+    }
+
+    /** 当前登录用户是否收藏了该商品；游客恒 false（不查库） */
+    private boolean isFavoritedByCurrentUser(Long productId) {
+        Long userId = SecurityUtils.getCurrentUserIdOrNull();
+        if (userId == null) {
+            return false;
+        }
+        return favoriteMapper.selectCount(new LambdaQueryWrapper<Favorite>()
+                .eq(Favorite::getUserId, userId)
+                .eq(Favorite::getProductId, productId)) > 0;
     }
 
     /** 商品必须存在（不存在 / 已逻辑删除 → 410），与 P3/P4 的行为保持一致 */

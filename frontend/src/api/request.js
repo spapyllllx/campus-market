@@ -18,10 +18,30 @@ request.interceptors.request.use((config) => {
 })
 
 /**
+ * 构造带状态码的 Error（P6 新增）。
+ *
+ * 为什么需要它：调用方往往要根据失败原因给**不同的下一步**。
+ * 最典型的是 P6 的商品详情页 —— 401（未登录 / 令牌失效）应该引导去登录，
+ * 403（无权查看，比如别人的待审核商品）应该引导回商品广场，
+ * 410（商品已删除）应该说明"这件商品没了"。
+ * 只给一个 message 字符串的话，调用方只能去猜，最终三态共用一句兜底文案（P5 遗留问题）。
+ *
+ * 注意 `status` 取 HTTP 状态码、`bizCode` 取响应体里的业务码：
+ * 本项目两者数值一致（见后端 GlobalExceptionHandler），但语义不同，
+ * 所以两个都给，调用方按需取。
+ */
+function toError(message, status, bizCode) {
+  const error = new Error(message)
+  error.status = status
+  error.bizCode = bizCode
+  return error
+}
+
+/**
  * 响应拦截器：把统一返回结构 Result<T> 拆开。
  *
  * - 业务成功（code === 200）→ 直接把 data 交给调用方，页面里不用每次写 .data.data；
- * - 业务失败 → reject 一个带 message 的 Error，页面 catch 后直接 ElMessage.error(e.message)；
+ * - 业务失败 → reject 一个带 message / status / bizCode 的 Error；
  * - 401 → 清空本地登录态并跳登录页，避免每个页面各写一遍"令牌过期了怎么办"。
  *
  * 兼容 P0 的 /health：它返回裸对象（没有 code 字段），遇到这种情况原样返回，不拆包。
@@ -36,10 +56,12 @@ request.interceptors.response.use(
     if (body.code === 200) {
       return body.data
     }
-    return Promise.reject(new Error(body.message || '请求失败'))
+    // HTTP 200 但业务码非 200（本项目一般不出现，兜底也要带上状态码）
+    return Promise.reject(toError(body.message || '请求失败', body.code, body.code))
   },
   (error) => {
     const status = error.response?.status
+    const bizCode = error.response?.data?.code
     const message = error.response?.data?.message || error.message || '网络异常，请稍后重试'
 
     if (status === 401) {
@@ -48,6 +70,8 @@ request.interceptors.response.use(
       store.clearSession()
       // 只有在"本来是登录态、令牌却失效了"时才跳登录页；
       // 登录接口自己返回 401（账号禁用等）不该再跳一次，否则会盖掉表单里的错误提示。
+      // 游客访问非公开商品同样是 401 —— 那种情况由页面自己给出"去登录"的入口，
+      // 不该在用户还没做任何操作时被硬跳转。
       // 这里动态引入 router，避免 request → router → views → api → request 的循环依赖。
       if (wasLogin) {
         import('@/router').then((m) => m.default.push('/login'))
@@ -55,7 +79,7 @@ request.interceptors.response.use(
     }
 
     console.error('[request error]', status, message)
-    return Promise.reject(new Error(message))
+    return Promise.reject(toError(message, status, bizCode))
   }
 )
 

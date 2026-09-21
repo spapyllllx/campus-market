@@ -13,8 +13,19 @@
     </el-card>
 
     <template v-else-if="user">
+      <!-- P6：个人中心先只接「我的商品 / 我的收藏」两个入口。
+           我的交易 / 我的评价 / 我的信誉分别属于 P12 / P13 / P14，不提前做。 -->
+      <el-card shadow="never" class="quick-card">
+        <template #header><span>我的闲置</span></template>
+        <div class="quick-row">
+          <el-button @click="router.push('/products/my')">我的商品</el-button>
+          <el-button @click="router.push('/favorites')">我的收藏</el-button>
+          <el-button type="primary" @click="router.push('/publish')">发布新商品</el-button>
+        </div>
+      </el-card>
+
       <!-- 基本资料 -->
-      <el-card shadow="never">
+      <el-card shadow="never" class="mt-16">
         <template #header>
           <div class="card-header">
             <span>个人资料</span>
@@ -112,10 +123,12 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { getMyProfile, updateMyProfile, updatePassword } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 
 const store = useUserStore()
+const router = useRouter()
 
 const loading = ref(false)
 const error = ref('')
@@ -222,6 +235,16 @@ onMounted(loadProfile)
 <style scoped>
 .mt-16 {
   margin-top: 16px;
+}
+
+.quick-card {
+  margin-bottom: 16px;
+}
+
+.quick-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .card-header {
