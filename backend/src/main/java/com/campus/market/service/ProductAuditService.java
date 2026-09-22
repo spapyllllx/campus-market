@@ -1,5 +1,6 @@
 package com.campus.market.service;
 
+import com.campus.market.dto.AdminReviewResultVO;
 import com.campus.market.dto.AuditRecordVO;
 import com.campus.market.dto.AuditResultVO;
 
@@ -51,4 +52,33 @@ public interface ProductAuditService {
      * @param productId 商品 id（不存在 / 已逻辑删除 → 410；非本人 → 403）
      */
     List<AuditRecordVO> listByProduct(Long productId);
+
+    /**
+     * 对一件处于 {@code MANUAL_REVIEW} 的商品执行一次<b>人工复核</b>（P9 新增）。
+     *
+     * <p><b>为什么放在编排层而不是 admin 服务里</b>：本类是"状态流转 + 审核留痕"的唯一收口
+     * （总指令第二十八条、第四十三条）。人工复核是第 4 条能改变 {@code product.status} 的路径，
+     * 一旦在 admin 侧另写一份 if，就等于多出"第二个能把商品置成 ON_SALE 的入口"。
+     * 因此 admin 侧只做查询与转发，状态流转全部走这里。
+     *
+     * <p>两条分支：
+     * <ul>
+     *   <li>通过 → {@code MANUAL_REVIEW → APPROVED →（同事务）ON_SALE}
+     *       （与自动审核 PASS 分支<b>共用同一段写法</b>，含 {@code publish_time}、清空 {@code reject_reason}）；</li>
+     *   <li>拒绝 → {@code MANUAL_REVIEW → REJECTED} + {@code reject_reason} = 复核意见原文
+     *       （卖家在「我的商品」里看得到，这是链路上唯一能解释"为什么被拒"的东西）。</li>
+     * </ul>
+     *
+     * <p>留痕按「一行 = 一次审核动作」：新增一行 {@code audit_source=MANUAL}
+     * （含 {@code final_result / manual_reviewed=1 / reviewer_id}），原 AI 行只把
+     * {@code manual_reviewed} 置 1、<b>不改写它的结论</b>（接口契约 §6.11 P9 落地说明）。
+     * <b>不写 {@code agent_audit_log}</b> —— 该表语义 = Agent 原始调用日志（§6.12）。
+     *
+     * @param productId 商品 id（不存在 / 已逻辑删除 → 410）
+     * @param approve   true = 通过，false = 拒绝
+     * @param comment   复核意见：通过时可选；拒绝时必填（空白 → 400）
+     * @return 人工复核结果（最终状态 + 新落的 {@code product_audit} 行 id + 复核人）
+     * @throws com.campus.market.common.BusinessException 商品不在 {@code MANUAL_REVIEW} → 409；非管理员 → 403
+     */
+    AdminReviewResultVO manualReview(Long productId, boolean approve, String comment);
 }

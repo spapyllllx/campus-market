@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.campus.market.common.BusinessException;
 import com.campus.market.common.ResultCode;
+import com.campus.market.dto.AdminReviewResultVO;
 import com.campus.market.dto.AuditInput;
 import com.campus.market.dto.AuditRecordVO;
 import com.campus.market.dto.AuditResultVO;
@@ -161,15 +162,9 @@ public class ProductAuditServiceImpl implements ProductAuditService {
         String summary = outcomeSummary(outcome);
 
         if (result == AuditResult.PASS) {
-            // APPROVED 是"审核通过、等待上架"的瞬时态：按状态机图，先 APPROVED 再 ON_SALE，同一事务
-            transition(product, ProductStatus.APPROVED, now);
-            productMapper.update(null, new LambdaUpdateWrapper<Product>()
-                    .eq(Product::getId, product.getId())
-                    .set(Product::getStatus, ProductStatus.ON_SALE)
-                    .set(Product::getAuditTime, now)
-                    .set(Product::getPublishTime, now)
-                    .set(Product::getRejectReason, null));
-            return ProductStatus.ON_SALE;
+            // 「审核通过 → 上架」的落终态写法提取为 applyApprovedOnSale，
+            // P9 的人工复核通过分支复用同一段（不让两条路径各写一份）
+            return applyApprovedOnSale(product, now);
         }
 
         if (result == AuditResult.REJECT) {
@@ -239,6 +234,153 @@ public class ProductAuditServiceImpl implements ProductAuditService {
                 .stream()
                 .map(entity -> AuditRecordVO.from(entity, version))
                 .toList();
+    }
+
+    // ------------------------------------------------------------------ 人工复核（P9）
+
+    @Override
+    @Transactional
+    public AdminReviewResultVO manualReview(Long productId, boolean approve, String comment) {
+        // 第二层权限校验：路由侧 /admin/** 已有 hasRole(ADMIN)，这里再拦一次
+        // （与 AdminUserController 的既有口径一致 —— 一旦有人误改 SecurityConfig，这行是最后一道保险）
+        SecurityUtils.requireAdmin();
+        Long reviewerId = SecurityUtils.getCurrentUserId();
+
+        Product product = productMapper.selectById(productId);
+        if (product == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_EXIST, "商品不存在或已被删除");
+        }
+
+        String text = normalizeText(comment);
+        if (!approve && text == null) {
+            // reject_reason 会原样出现在卖家的「我的商品」里，空拒绝理由等于把卖家晾在那里
+            throw new BusinessException(ResultCode.PARAM_ERROR, "人工复核拒绝必须填写拒绝原因");
+        }
+
+        if (product.getStatus() != ProductStatus.MANUAL_REVIEW) {
+            // 刻意不用状态机兜底一句"非法流转"就打发：管理员需要知道商品现在到底是什么状态
+            throw new BusinessException(ResultCode.CONFLICT,
+                    "商品当前状态为「" + product.getStatus().getLabel() + "」，不在人工复核队列中");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        ProductStatus finalStatus;
+        if (approve) {
+            // 与自动审核 PASS 分支共用的落终态写法（APPROVED 瞬时态 → 同事务上架）
+            finalStatus = applyApprovedOnSale(product, now);
+        } else {
+            // 先过状态机真值表（MANUAL_REVIEW → REJECTED），再补 reject_reason
+            transition(product, ProductStatus.REJECTED, now);
+            productMapper.update(null, new LambdaUpdateWrapper<Product>()
+                    .eq(Product::getId, product.getId())
+                    .set(Product::getStatus, ProductStatus.REJECTED)
+                    .set(Product::getAuditTime, now)
+                    .set(Product::getRejectReason, truncate(text, COMMENT_MAX)));
+            finalStatus = ProductStatus.REJECTED;
+        }
+
+        AuditResult finalResult = approve ? AuditResult.PASS : AuditResult.REJECT;
+        Long recordId = saveManualAuditRecord(product, finalResult, text, reviewerId, now);
+        // 原 AI 行只把 manual_reviewed 置 1（不改结论）——「AI 说了什么」与「人判了什么」要分得开
+        markPreviousAiRowReviewed(product.getId());
+
+        log.info("[manual-review] 商品 id={} title={} 人工复核{} → {}（reviewer={} product_audit.id={}）",
+                productId, product.getTitle(), approve ? "通过" : "拒绝", finalStatus, reviewerId, recordId);
+
+        AdminReviewResultVO vo = new AdminReviewResultVO();
+        vo.setProductId(product.getId());
+        vo.setProductStatus(finalStatus);
+        vo.setProductStatusLabel(finalStatus.getLabel());
+        vo.setFinalResult(finalResult);
+        vo.setFinalResultLabel(finalResult.getLabel());
+        vo.setAuditRecordId(recordId);
+        vo.setReviewerId(reviewerId);
+        vo.setManualReviewed(1);
+        vo.setAuditTime(now);
+        return vo;
+    }
+
+    /**
+     * 「审核通过 → 上架」的落终态写法 —— 自动审核的 PASS 分支与人工复核通过分支<b>共用</b>。
+     *
+     * <p>抽出来的理由不是为了少写两行，而是为了让"人工通过"与"自动通过"在状态机上
+     * <b>可证明是同一件事</b>：都经过 {@code APPROVED} 瞬时态、都在同一事务内写
+     * {@code publish_time} 并清空 {@code reject_reason}。两份拷贝迟早会漂移。
+     */
+    private ProductStatus applyApprovedOnSale(Product product, LocalDateTime now) {
+        // APPROVED 是"审核通过、等待上架"的瞬时态：按状态机图，先 APPROVED 再 ON_SALE，同一事务
+        transition(product, ProductStatus.APPROVED, now);
+        productMapper.update(null, new LambdaUpdateWrapper<Product>()
+                .eq(Product::getId, product.getId())
+                .set(Product::getStatus, ProductStatus.ON_SALE)
+                .set(Product::getAuditTime, now)
+                .set(Product::getPublishTime, now)
+                .set(Product::getRejectReason, null));
+        return ProductStatus.ON_SALE;
+    }
+
+    /**
+     * 人工复核留痕：新增一行 {@code audit_source = MANUAL}（接口契约 §6.11 P9 落地说明）。
+     *
+     * <p>{@code final_result} 落在这一行 —— 人工行本身就是终裁结论；AI 行的结论保持原样。
+     */
+    private Long saveManualAuditRecord(Product product, AuditResult result, String comment,
+                                       Long reviewerId, LocalDateTime now) {
+        ProductAudit record = new ProductAudit();
+        record.setProductId(product.getId());
+        record.setUserId(product.getUserId());
+        record.setProductTitle(truncate(product.getTitle(), 100));
+        record.setAuditResult(result);
+        record.setAuditSource(AuditSource.MANUAL);
+        record.setFinalResult(result);
+        record.setManualReviewed(1);
+        record.setReviewerId(reviewerId);
+        record.setAuditComment(truncate(manualComment(result, comment), COMMENT_MAX));
+        record.setAuditTime(now);
+        productAuditMapper.insert(record);
+        return record.getId();
+    }
+
+    /** 人工复核意见文案（P9 参数 D 的安全默认）：两条链路都能看懂"谁改判了什么" */
+    private String manualComment(AuditResult result, String comment) {
+        if (result == AuditResult.REJECT) {
+            return "人工复核拒绝：" + comment;
+        }
+        return comment == null
+                ? "人工复核通过：管理员确认商品合规，予以放行"
+                : "人工复核通过：" + comment;
+    }
+
+    /**
+     * 把"被复核的那条 AI 行"标记为已经过人工复核（{@code manual_reviewed}: 0 → 1）。
+     *
+     * <p><b>只置这一个字段</b>：{@code final_result} 属于人工行，
+     * 改写 AI 行会让"AI 原本判了什么"永久丢失（复核的价值就在于能对照）。
+     */
+    private void markPreviousAiRowReviewed(Long productId) {
+        List<ProductAudit> rows = productAuditMapper.selectList(new LambdaQueryWrapper<ProductAudit>()
+                .eq(ProductAudit::getProductId, productId)
+                .eq(ProductAudit::getAuditSource, AuditSource.AI)
+                .eq(ProductAudit::getManualReviewed, 0)
+                .orderByDesc(ProductAudit::getAuditTime)
+                .orderByDesc(ProductAudit::getId));
+        if (rows.isEmpty()) {
+            // MANUAL_REVIEW 的商品理论上必有一条 AI 行；真没有也不阻断人工结论（只记日志）
+            log.warn("[manual-review] 商品 id={} 未找到待复核的 AI 审核行，跳过 manual_reviewed 回填", productId);
+            return;
+        }
+        productAuditMapper.update(null, new LambdaUpdateWrapper<ProductAudit>()
+                .eq(ProductAudit::getId, rows.get(0).getId())
+                .set(ProductAudit::getManualReviewed, 1));
+    }
+
+    /** 去空白；空串与 null 统一成 null（"没填"只有一种表达） */
+    private String normalizeText(String text) {
+        if (text == null) {
+            return null;
+        }
+        String trimmed = text.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     // ------------------------------------------------------------------ 工具
