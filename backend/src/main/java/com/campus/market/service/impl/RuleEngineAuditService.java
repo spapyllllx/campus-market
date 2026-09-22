@@ -5,6 +5,7 @@ import com.campus.market.dto.AuditResultVO;
 import com.campus.market.service.AgentAuditService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -37,6 +38,10 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Service
+// P8：实现选择机制显式化（campus.audit.provider=rule-engine|ai）。本类默认生效（matchIfMissing），
+// 保留为可配置的备选实现与集成测试的确定性基线——不靠删掉它来"切换"（P8 开工指令 §三 第 1 条）。
+// 仅加注解，审核行为零改动（§九：不删改既有行为）。
+@ConditionalOnProperty(name = "campus.audit.provider", havingValue = "rule-engine", matchIfMissing = true)
 public class RuleEngineAuditService implements AgentAuditService {
 
     /** 审核器版本号（与接口契约 §5.1、{@code agent_audit_log.agent_version} 的 DEFAULT 一致） */

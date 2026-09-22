@@ -86,6 +86,26 @@ campus:
     # 单件商品相册图片数量上限
     max-images-per-product: 9
 
+  # ---- P8：商品审核 Agent ----
+  # 实现选择机制显式化：rule-engine（纯代码规则引擎，默认）| ai（真实 AI，需提供 key）。
+  # 阈值、超时、模型名全部集中在此（与 AuditProperties 一一对应），前端不持有任何阈值。
+  audit:
+    provider: "${CAMPUS_AUDIT_PROVIDER:rule-engine}"
+    ai:
+      # OpenAI 兼容接口根地址（含 /v1，如 https://api.example.com/v1）；真实值放 docker/.env
+      base-url: "${CAMPUS_AI_BASE_URL:}"
+      # ⚠️ key 不写真实值入库。这里空串兜底是为了 provider=rule-engine 时能正常启动；
+      #    一旦 provider=ai 而 key/base-url/model 缺失，AuditProperties 启动期校验直接快速失败
+      #    ——绝不允许"缺失就静默回落规则引擎"（P8 开工指令 §三 第 5 条）
+      api-key: "${CAMPUS_AI_API_KEY:}"
+      model: "${CAMPUS_AI_MODEL:}"
+      # 同步审核总超时（秒）：审核在 HTTP 请求线程里等 AI，超时即降级转人工，不让发布接口挂着
+      timeout-seconds: 10
+      # 每次调用最大输出 token（结构化 JSON 输出估算给足；预算不足会导致 100% 降级）
+      max-tokens: 1024
+      # 版本号覆盖；留空 = 自动取 ai-{model}-v1（接口契约 §5.4）
+      agent-version: ""
+
 logging:
   level:
     root: INFO

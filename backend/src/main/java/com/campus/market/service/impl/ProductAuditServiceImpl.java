@@ -19,6 +19,7 @@ import com.campus.market.mapper.ProductAuditMapper;
 import com.campus.market.mapper.ProductImageMapper;
 import com.campus.market.mapper.ProductMapper;
 import com.campus.market.security.SecurityUtils;
+import com.campus.market.service.AgentAuditLogService;
 import com.campus.market.service.AgentAuditService;
 import com.campus.market.service.ProductAuditService;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +67,10 @@ public class ProductAuditServiceImpl implements ProductAuditService {
     private final ProductImageMapper productImageMapper;
     private final CategoryMapper categoryMapper;
     private final AgentAuditService agentAuditService;
+    // P8 新增：agent_audit_log 落库委托（§8.7.10，经项目负责人确认的位置决策——
+    // product_id/user_id NOT NULL 而 AuditInput 无 id，只能由持有商品上下文的编排层落库）。
+    // 状态机 / 事务 / 降级 / product_audit 落库四个既有职责零改动。
+    private final AgentAuditLogService agentAuditLogService;
 
     // ------------------------------------------------------------------ 审核
 
@@ -105,12 +110,23 @@ public class ProductAuditServiceImpl implements ProductAuditService {
         return outcome;
     }
 
-    /** 调审核器；任何异常都降级为"转人工复核"并写进 {@code audit_comment}（§5.3） */
+    /**
+     * 调审核器；任何异常都降级为"转人工复核"并写进 {@code audit_comment}（§5.3）。
+     *
+     * <p>P8 新增：无论成功 / 失败，都在这里计得耗时并落一行 {@code agent_audit_log}
+     * （成功 = 结构化结果 + raw_output；失败 = ERROR 行，§5.3 / §8.7.10）。
+     * 日志落库失败不会打断审核链路（见 {@code AgentAuditLogService}）。
+     */
     private AuditResultVO runAuditor(Product product) {
         AuditInput input = AuditInput.of(product, loadCategoryName(product.getCategoryId()), hasImage(product));
+        long start = System.currentTimeMillis();
+        AuditResultVO outcome = null;
+        Exception error = null;
         try {
-            return agentAuditService.audit(input);
+            outcome = agentAuditService.audit(input);
+            return outcome;
         } catch (Exception e) {
+            error = e;
             // 禁止默认通过（总指令第十三条）。这里刻意不判断异常类型：
             // 超时、限流、鉴权失败、返回不可解析……对"能不能自动放行"这件事来说是同一件事，
             // 都只能得出"不敢放行"。
@@ -123,6 +139,9 @@ public class ProductAuditServiceImpl implements ProductAuditService {
             degraded.getRiskTypes().add("AUDITOR_ERROR");
             degraded.getReasons().add("审核器异常，已转入人工复核：" + rootMessage(e));
             return degraded;
+        } finally {
+            // 成功时 outcome 为审核器结构化结果；失败时 outcome 为 null → 落 ERROR 行（§5.3）
+            agentAuditLogService.record(product, outcome, error, System.currentTimeMillis() - start);
         }
     }
 

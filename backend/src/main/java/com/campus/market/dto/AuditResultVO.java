@@ -58,6 +58,16 @@ public class AuditResultVO {
     private String agentVersion;
 
     /**
+     * 模型原始输出（P8 内部传递字段，<b>非 §5.1 契约字段</b>）。
+     *
+     * <p>AI 版审核器把模型返回的原始文本带回来，由编排层原样落 {@code agent_audit_log.raw_output}
+     * （P9 人工复核与追溯的依据）。规则引擎无原始输出，恒为 null。
+     * 本类目前不出现在任何 HTTP 响应里（仅服务层内部流转），仍加 {@code @JsonIgnore} 防将来被顺手序列化泄漏。
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String rawOutput;
+
+    /**
      * 是否命中<b>阻断类</b>规则（明确违规，应当直接 REJECT）。
      *
      * <p>它不参与"打分"，只影响两件事：① 分数下限抬到 80（保证等级为 HIGH，符合 §4.4 语义）；
