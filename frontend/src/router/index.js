@@ -56,6 +56,20 @@ const routes = [
     meta: { title: '我的收藏', requiresAuth: true }
   },
   {
+    // P10：我的会话列表（平台内沟通入口）
+    path: '/conversations',
+    name: 'ConversationList',
+    component: () => import('@/views/ConversationList.vue'),
+    meta: { title: '我的消息', requiresAuth: true }
+  },
+  {
+    // P10：与某个卖家的聊天页（消息与商品关联）
+    path: '/conversations/:id',
+    name: 'Chat',
+    component: () => import('@/views/Chat.vue'),
+    meta: { title: '聊天', requiresAuth: true }
+  },
+  {
     path: '/products/:id/edit',
     name: 'ProductEdit',
     component: () => import('@/views/ProductEdit.vue'),
@@ -69,6 +83,14 @@ const routes = [
     name: 'ProductDetail',
     component: () => import('@/views/ProductDetail.vue'),
     meta: { title: '商品详情' }
+  },
+  {
+    // P9：管理员商品审核工作台（待复核队列 + 人工通过/拒绝 + 审核历史）。
+    // requiresAdmin 只是体验层守卫，真正的权限校验在后端（/admin/** 双层鉴权）
+    path: '/admin/audits',
+    name: 'AdminAuditManage',
+    component: () => import('@/views/admin/AuditManage.vue'),
+    meta: { title: '商品审核', requiresAuth: true, requiresAdmin: true }
   },
   {
     path: '/admin/categories',

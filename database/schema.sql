@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS `message` (
   `msg_type`        VARCHAR(20) NOT NULL DEFAULT 'TEXT' COMMENT '消息类型：TEXT-文本 / IMAGE-图片 / SYSTEM-系统',
   `is_read`         TINYINT     NOT NULL DEFAULT 0    COMMENT '是否已读：0-未读 1-已读',
   `create_time`     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发送时间',
+  `update_time`     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_message_conv_time`   (`conversation_id`, `create_time`),
   KEY `idx_message_receiver`    (`receiver_id`, `is_read`),

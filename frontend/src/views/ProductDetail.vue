@@ -139,9 +139,12 @@
                   {{ product.favorited ? '已收藏' : '收藏商品' }}
                 </el-button>
                 <span class="fav-count">{{ product.favoriteCount ?? 0 }} 人收藏</span>
-                <el-tooltip content="平台内沟通将在 P10 阶段开放" placement="top">
-                  <span><el-button disabled>联系卖家</el-button></span>
-                </el-tooltip>
+                <el-button
+                  :loading="contactLoading"
+                  @click="handleContact"
+                >
+                  联系卖家
+                </el-button>
                 <el-tooltip
                   :content="product.status === PRODUCT_STATUS.ON_SALE
                     ? '发起交易将在 P11 阶段开放'
@@ -200,6 +203,7 @@ import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { getProductDetail } from '@/api/product'
 import { addFavorite, removeFavorite } from '@/api/favorite'
+import { startConversation } from '@/api/conversation'
 import { PRODUCT_STATUS } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
 
@@ -213,6 +217,7 @@ const errorMsg = ref('')
 const errorCode = ref(0)
 const activeIndex = ref(0)
 const favLoading = ref(false)
+const contactLoading = ref(false)
 
 const imageUrls = computed(() => {
   const list = product.value?.images
@@ -316,6 +321,28 @@ function failureText(e) {
 
 function goLogin() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+/**
+ * 联系卖家（P10）：未登录先引导登录；已登录则按商品发起/获取会话并跳到聊天页。
+ * 后端会校验「非本人商品 + 商品处于公开状态」，自己商品或下架/待审商品会被 409 拦下
+ * （详情页里 owner 看到的是「编辑商品」，所以正常路径不会触发）。
+ */
+async function handleContact() {
+  if (!store.isLogin) {
+    ElMessage.warning('请先登录后再联系卖家')
+    goLogin()
+    return
+  }
+  contactLoading.value = true
+  try {
+    const conv = await startConversation(product.value.id)
+    router.push({ path: `/conversations/${conv.id}`, state: { conversation: conv } })
+  } catch (e) {
+    ElMessage.error(e.message || '发起会话失败')
+  } finally {
+    contactLoading.value = false
+  }
 }
 
 /** 收藏 / 取消收藏：未登录先引导登录（带 redirect 回到本页），登录后走真实接口 */

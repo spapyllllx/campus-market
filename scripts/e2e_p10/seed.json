@@ -1,0 +1,18 @@
+{
+  "buyer": {
+    "username": "e2ebuyer082501",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA3MDQiLCJ1c2VybmFtZSI6ImUyZWJ1eWVyMDgyNTAxIiwicm9sZSI6IlVTRVIiLCJpYXQiOjE3OTAwODI1MDEsImV4cCI6MTc5MDE2ODkwMX0.XwddCfj39lfbR2LM3TrfRy4r_05ge4GNv2grV7u2dtIA-dDT9RP-E4Tne4F8-AfBBIdv6QrbNJXDiHi7Jny6UQ",
+    "id": 900704
+  },
+  "seller": {
+    "username": "e2eseller082501",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA3MDUiLCJ1c2VybmFtZSI6ImUyZXNlbGxlcjA4MjUwMSIsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzkwMDgyNTAxLCJleHAiOjE3OTAxNjg5MDF9.cg9x23_GClgchJzR_KCTHZ30c76FRxj_FZ64D1I1EQ5Eudv6DMVKFk0TNeYSBgO0hr1OLpMf0tKaJgbCtmyAOA",
+    "id": 900705
+  },
+  "product": {
+    "id": 900954,
+    "title": "E2EP10082501 九成新自行车"
+  }
+}
