@@ -124,7 +124,7 @@
               </div>
             </div>
 
-            <!-- 操作区：P6 起「收藏商品」接真实接口；「联系卖家」「发起交易」仍为占位（P10 / P11） -->
+            <!-- 操作区：P6 起「收藏商品」、P10 起「联系卖家」、P11 起「发起交易」全部接真实接口 -->
             <div class="actions">
               <template v-if="isOwner">
                 <el-button type="primary" @click="router.push(`/products/${product.id}/edit`)">编辑商品</el-button>
@@ -145,18 +145,26 @@
                 >
                   联系卖家
                 </el-button>
-                <el-tooltip
-                  :content="product.status === PRODUCT_STATUS.ON_SALE
-                    ? '发起交易将在 P11 阶段开放'
-                    : '该商品当前状态不支持发起交易'"
-                  placement="top"
-                >
+                <!-- P11：真实行为。不能点时给"为什么不能点"的可读原因，而不是假按钮 -->
+                <el-tooltip v-if="!canStartTrade" :content="tradeDisabledReason" placement="top">
                   <span><el-button type="primary" disabled>发起交易</el-button></span>
                 </el-tooltip>
+                <el-button
+                  v-else
+                  type="primary"
+                  :loading="tradeLoading"
+                  @click="handleStartTrade"
+                >
+                  发起交易
+                </el-button>
               </template>
             </div>
           </div>
         </div>
+
+        <!-- P11：商品相关的那笔交易（买家看进度、卖家在此确认/开始/完成）。
+             只在"我是这笔交易的参与方"时出现 —— 第三方拉不到自己的交易，卡片自然不渲染。 -->
+        <TradeCard v-if="myTrade" :trade="myTrade" @changed="onTradeChanged" />
 
         <el-divider />
 
@@ -195,8 +203,10 @@
  * 「发布时间」取 createTime：本项目"发布即创建"，两者同义；
  * product.publish_time 是"进入公开市场的时间"，要到 P7 才会写入，故此处不展示。
  *
- * 「联系卖家」「发起交易」两个按钮仍是"禁用 + 说明"而不是假按钮：
- * 它们分别属于 P10 / P11，现在点不动才是诚实的（总指令第三十七条不提前开发后续阶段）。
+ * 「联系卖家」P10 起、 「发起交易」P11 起都是**真实行为**：
+ * 前者按商品发起/获取会话并跳聊天页；后者先建会话再发起交易（见 handleStartTrade）。
+ * 不能点的时候给的是"为什么不能点"的可读原因（状态未公开 / 已售出 / 已有未取消的交易），
+ * 而不是一个点不动的假按钮。
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -204,8 +214,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { getProductDetail } from '@/api/product'
 import { addFavorite, removeFavorite } from '@/api/favorite'
 import { startConversation } from '@/api/conversation'
-import { PRODUCT_STATUS } from '@/constants/enums'
+import { createTrade, listTrades } from '@/api/trade'
+import { PRODUCT_STATUS, TRADE_STATUS } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
+import TradeCard from '@/components/TradeCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -218,6 +230,9 @@ const errorCode = ref(0)
 const activeIndex = ref(0)
 const favLoading = ref(false)
 const contactLoading = ref(false)
+/** P11：我对这件商品的交易（后端按"我是买家或卖家"过滤，第三方恒为空） */
+const myTrade = ref(null)
+const tradeLoading = ref(false)
 
 const imageUrls = computed(() => {
   const list = product.value?.images
@@ -273,6 +288,48 @@ const statusTagType = computed(() => {
   }
 })
 
+/* ---------------- P11：交易相关 ---------------- */
+
+/**
+ * 我在这件商品上是否已有"未取消"的交易。
+ *
+ * 涵盖三种情况：进行中（待确认/已接受/交易中）、已完成、以及**已完成但本地商品状态还没刷新**的场景。
+ * 只要不是「已取消」，就不该再让我发起第二笔：
+ *  - 进行中 → 后端会以"已有 active 交易"409 拦下；
+ *  - 已完成 → 商品已 SOLD，后端会以"非在售"409 拦下；
+ *  - 已取消 → 商品回到在售，允许重新发起（所以要从"未取消"里排除）。
+ *
+ * 这里用 `status !== CANCELLED` 而不是自己列"进行中"清单，是为了避免与后端
+ * `TradeStatus.isActive()` 两处维护、迟早漂移。
+ */
+const hasOpenTrade = computed(
+  () => Boolean(myTrade.value) && myTrade.value.status !== TRADE_STATUS.CANCELLED
+)
+
+/**
+ * 「发起交易」是否可点。
+ * 规则：不是自己的商品 + 商品在售 + 我在这件商品上还没有未取消的交易。
+ * （游客也保持可点 —— 点了先引导登录，与「收藏商品」「联系卖家」的姿态一致。）
+ */
+const canStartTrade = computed(
+  () => !isOwner.value && product.value?.status === PRODUCT_STATUS.ON_SALE && !hasOpenTrade.value
+)
+
+/** 不能点的原因。要回答"为什么"，而不是只把按钮变灰（P6 失败态文案的同一原则）。 */
+const tradeDisabledReason = computed(() => {
+  if (hasOpenTrade.value) {
+    return `你已对该商品发起过交易（${myTrade.value.statusLabel}），不能重复发起`
+  }
+  const status = product.value?.status
+  if (status === PRODUCT_STATUS.TRADING) {
+    return '该商品正在交易中，暂时无法再次发起交易'
+  }
+  if (status === PRODUCT_STATUS.SOLD) {
+    return '该商品已售出，无法发起交易'
+  }
+  return `该商品当前状态为「${product.value?.statusLabel || status}」，无法发起交易`
+})
+
 function formatAmount(value) {
   const n = Number(value)
   if (!Number.isFinite(n)) return '-'
@@ -284,14 +341,85 @@ async function load() {
   errorMsg.value = ''
   errorCode.value = 0
   product.value = null
+  myTrade.value = null
   activeIndex.value = 0
   try {
     product.value = await getProductDetail(route.params.id)
+    // 交易卡片是"参与方才看得到"的补充信息，失败不该影响商品详情本身
+    await loadMyTrade()
   } catch (e) {
     errorCode.value = e.status || 0
     errorMsg.value = failureText(e)
   } finally {
     loading.value = false
+  }
+}
+
+/**
+ * 拉取"我在这件商品上的交易"（P11）。
+ *
+ * 为什么不给商品详情接口直接加字段：那会改动 P5 定稿的 `ProductVO` 结构，
+ * 影响面超出交易模块；而这里用现成的 `GET /trades?productId=` 就够了。
+ * 一件商品同时只有一笔**进行中**交易，但历史单可能有多笔（已取消/已完成），
+ * 所以优先取"未取消"的那笔，全取消了才退回最新一条（让用户看到"上次被取消了"）。
+ */
+async function loadMyTrade() {
+  myTrade.value = null
+  if (!store.isLogin || !product.value?.id) return
+  try {
+    const page = await listTrades({ pageNum: 1, pageSize: 50, productId: product.value.id })
+    const list = page.records || []
+    myTrade.value = list.find((t) => t.status !== TRADE_STATUS.CANCELLED) || list[0] || null
+  } catch {
+    // 拉不到就当没有（例如游客、或接口异常）—— 不影响商品详情展示
+    myTrade.value = null
+  }
+}
+
+/**
+ * 发起交易（P11 主入口）。
+ *
+ * 顺序很重要：**先 `startConversation(productId)` 拿到会话，再带 conversationId 发起交易**。
+ * 后端要求交易必须挂在已存在的会话上（「商品 → 沟通 → 交易」是连贯链路），
+ * 且会校验"当前用户是该会话的买家" —— 所以不先建会话就没有合法的 conversationId。
+ * 会话接口是幂等的：同一买家对同一商品重复调用返回同一个会话。
+ */
+async function handleStartTrade() {
+  if (!store.isLogin) {
+    ElMessage.warning('请先登录后再发起交易')
+    goLogin()
+    return
+  }
+  tradeLoading.value = true
+  try {
+    const conv = await startConversation(product.value.id)
+    const trade = await createTrade(conv.id, product.value.id)
+    myTrade.value = trade
+    ElMessage.success(trade?.responseMessage || '交易已发起，等待卖家确认')
+  } catch (e) {
+    // 409（商品已售出/已有进行中交易）、403（不是买家）、410（会话或商品没了）等
+    ElMessage.error(e.message || '发起交易失败')
+    // 失败后回读一次，避免页面停留在"看起来还能点"的旧状态
+    await loadMyTrade()
+  } finally {
+    tradeLoading.value = false
+  }
+}
+
+/**
+ * 交易卡片里发生流转后（卖家确认 / 开始 / 完成 / 取消）：
+ * 用后端返回的最新 VO 替换卡片内容，并试着重取商品详情。
+ *
+ * 为什么要重取商品：交易完成会让商品变 `SOLD`，卖家（商品所有者）能取到新状态。
+ * 买家在商品变 `SOLD` 后取详情会拿到 403（`SOLD` 不属于公开可见状态，而 P11 不改 P5 的可见性规则），
+ * 那种情况**保留本地已有数据**即可 —— 买家看交易卡片上的状态就足够了。
+ */
+async function onTradeChanged(latest) {
+  if (latest) myTrade.value = latest
+  try {
+    product.value = await getProductDetail(route.params.id)
+  } catch {
+    // 保留本地数据（见方法注释：买家在商品售出后必然取不到详情）
   }
 }
 

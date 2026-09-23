@@ -1,0 +1,18 @@
+{
+  "buyer": {
+    "username": "e2etbuyer133497",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA4NDQiLCJ1c2VybmFtZSI6ImUyZXRidXllcjEzMzQ5NyIsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzkwMTMzNDk3LCJleHAiOjE3OTAyMTk4OTd9.WonduZlytw7moNu2_YM4ARX1vQnzIGsq0OUBWBohiTooqYik39ExSTnS9j9yZAqEGirfZtdTuYrpJzLEw8yiqw",
+    "id": 900844
+  },
+  "seller": {
+    "username": "e2etseller133497",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA4NDUiLCJ1c2VybmFtZSI6ImUyZXRzZWxsZXIxMzM0OTciLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5MDEzMzQ5NywiZXhwIjoxNzkwMjE5ODk3fQ.Lpe7cMahhlu4IB2eAAZJ4uXNY0-kMv3aSt3XS2ll9coAr1Zbpifxk_3dlhPdXG6enRakiMRb51890LyCqEp24g",
+    "id": 900845
+  },
+  "product": {
+    "id": 901161,
+    "title": "E2EP11133497 九成新机械键盘"
+  }
+}

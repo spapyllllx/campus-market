@@ -15,6 +15,18 @@
         </div>
       </template>
 
+      <!-- P11：与本次商谈对应的那笔交易。已存在就直接展示（买家看进度、卖家在此确认/开始/完成）；
+           还不存在且我是买家时，给一个「发起交易」次级入口（与商品详情页主入口同一个接口）。 -->
+      <div v-if="trade" class="trade-slot">
+        <TradeCard :trade="trade" @changed="onTradeChanged" />
+      </div>
+      <div v-else-if="canInitiate" class="trade-slot">
+        <el-button type="primary" :loading="tradeLoading" @click="handleStartTrade">
+          发起交易
+        </el-button>
+        <span class="trade-tip">确认好价格与方式后，可以在这里直接发起交易</span>
+      </div>
+
       <!-- 错误态 -->
       <el-empty v-if="errorMsg" :description="errorMsg" />
 
@@ -63,12 +75,20 @@
  *
  * 会话元信息（对端昵称 / 信誉 / 商品标题）：优先用列表页传来的 router.state.conversation，
  * 直接凭 URL 进来时回落到「拉一次我的会话列表再按 id 找」——本项目不另开单会话详情接口（保持 5 接口不变）。
+ *
+ * 【P11：交易入口】
+ * 对话就是"商谈"，商谈的出口是"下单"。因此本页内嵌同一个交易卡片：
+ *  - 已有交易 → 显示状态与可操作按钮（卖家在此确认 / 开始 / 完成）；
+ *  - 还没有且我是买家 → 给一个「发起交易」次级入口，复用商品详情页的同一个接口。
  */
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { listMessages, markRead, sendMessage, listConversations } from '@/api/conversation'
+import { createTrade, listTrades } from '@/api/trade'
+import { TRADE_STATUS } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
+import TradeCard from '@/components/TradeCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -84,6 +104,66 @@ const sending = ref(false)
 const errorMsg = ref('')
 const draft = ref('')
 const scrollRef = ref(null)
+
+/* ---------------- P11：交易 ---------------- */
+
+/** 本会话对应的那笔交易（后端按"我是买家或卖家"过滤后，再按会话双方精确匹配） */
+const trade = ref(null)
+const tradeLoading = ref(false)
+
+/**
+ * 是否显示「发起交易」入口：**只有买家**能发起（后端也是这个口径），
+ * 且这笔交易还没有（或上一笔已取消 —— 已取消后商品回到在售，允许重新发起）。
+ */
+const canInitiate = computed(() => {
+  if (!meta.value || !myId.value) return false
+  if (Number(myId.value) !== Number(meta.value.buyerId)) return false
+  return !trade.value || trade.value.status === TRADE_STATUS.CANCELLED
+})
+
+/**
+ * 拉取本会话对应的交易。
+ *
+ * 交易表不落 conversation_id（P11-D1 零 DDL），所以要靠
+ * "商品 + 会话里的买卖双方"来定位：先按 productId 拉"我的交易"，再用 buyerId/sellerId 精确匹配本会话。
+ * 这不影响正确性——一个买家对一件商品只有一个会话（P10 的唯一键保证），两者一一对应。
+ */
+async function loadTrade() {
+  trade.value = null
+  if (!meta.value?.productId || !meta.value?.buyerId || !meta.value?.sellerId) return
+  try {
+    const page = await listTrades({ pageNum: 1, pageSize: 50, productId: meta.value.productId })
+    const mine = (page.records || []).filter(
+      (t) =>
+        Number(t.buyerId) === Number(meta.value.buyerId) &&
+        Number(t.sellerId) === Number(meta.value.sellerId)
+    )
+    trade.value = mine.find((t) => t.status !== TRADE_STATUS.CANCELLED) || mine[0] || null
+  } catch {
+    trade.value = null
+  }
+}
+
+/** 在聊天页发起交易：会话 id 现成，直接带它 + 商品 id 调同一个接口 */
+async function handleStartTrade() {
+  if (!meta.value) return
+  tradeLoading.value = true
+  try {
+    const created = await createTrade(conversationId, meta.value.productId)
+    trade.value = created
+    ElMessage.success(created?.responseMessage || '交易已发起，等待卖家确认')
+  } catch (e) {
+    ElMessage.error(e.message || '发起交易失败')
+    await loadTrade()
+  } finally {
+    tradeLoading.value = false
+  }
+}
+
+/** 交易流转后：用最新 VO 替换卡片内容，让页面立刻反映新状态（不刷新整页） */
+function onTradeChanged(latest) {
+  if (latest) trade.value = latest
+}
 
 function formatTime(value) {
   if (!value) return ''
@@ -160,6 +240,7 @@ async function handleSend() {
 async function refresh() {
   await loadMessages()
   await markReadOnce()
+  await loadTrade()
 }
 
 onMounted(async () => {
@@ -169,6 +250,7 @@ onMounted(async () => {
   myId.value = store.userInfo?.id
   await resolveMeta()
   await loadMessages()
+  await loadTrade()
   await markReadOnce()
 })
 </script>
@@ -210,6 +292,25 @@ onMounted(async () => {
 
 .chat-product {
   margin-top: 8px;
+  font-size: 12px;
+  color: #909399;
+}
+
+/* P11：交易卡片 / 发起交易入口 */
+.trade-slot {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.trade-slot .trade-card {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+
+.trade-tip {
   font-size: 12px;
   color: #909399;
 }

@@ -26,4 +26,26 @@ public interface ProductMapper extends BaseMapper<Product> {
      */
     @Select("SELECT COUNT(*) FROM product WHERE category_id = #{categoryId}")
     Long countByCategoryIdIncludingDeleted(@Param("categoryId") Long categoryId);
+
+    /**
+     * 按主键<b>加行锁</b>读取商品（P11 新增，交易服务专用）。
+     *
+     * <p>为什么需要它：契约 §4.2 写明"同一商品同时只能有一笔进行中（active）交易"，
+     * 而 MySQL 不支持部分唯一索引，所以这条约束只能由后端在发起交易时保证。
+     * 如果只是"先 count 再 insert"，两个买家同时点「发起交易」会双双读到 0 笔 active
+     * 然后各插一行 —— 竞态。
+     *
+     * <p>做法：把商品行 {@code SELECT ... FOR UPDATE} 锁住，同一商品的并发发起就被串行化，
+     * 后到的那笔会看到前一笔已落库，从而被 409 拦下。
+     *
+     * <p>两个必须注意的点：
+     * <ul>
+     *   <li><b>必须在事务内调用</b>（{@code TradeServiceImpl} 的写方法都标了 {@code @Transactional}），
+     *       否则 {@code FOR UPDATE} 加锁后立即释放，锁就没有意义；</li>
+     *   <li>本方法是手写 SQL，<b>不会自动带上 MyBatis-Plus 的逻辑删除条件</b>，
+     *       故显式写 {@code deleted = 0}（否则会锁到、读到一个已被删除的商品）。</li>
+     * </ul>
+     */
+    @Select("SELECT * FROM product WHERE id = #{id} AND deleted = 0 FOR UPDATE")
+    Product selectByIdForUpdate(@Param("id") Long id);
 }

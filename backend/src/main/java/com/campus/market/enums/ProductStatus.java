@@ -8,12 +8,15 @@ import lombok.Getter;
  * <p>与 docs/接口契约.md 第 4.1 节、frontend/src/constants/enums.js 的 PRODUCT_STATUS 一一对应，
  * 三处必须同步修改。
  *
- * <p>合法流转（P7 落地）：
+ * <p>合法流转（P7 落地审核链路；P11 补上交易链路 `ON_SALE ⇄ TRADING → SOLD`）：
  * <pre>
  * DRAFT ──提交──▶ PENDING_REVIEW ──▶ AI_REVIEWING ─┬─▶ APPROVED ──▶ ON_SALE ──▶ TRADING ──▶ SOLD
- *                                                  ├─▶ REJECTED                              ▲
- *                                                  └─▶ MANUAL_REVIEW ─(人工通过)──────────────┘
- * ON_SALE / TRADING ──▶ OFF_SHELF（用户或管理员下架）
+ *                                                  ├─▶ REJECTED
+ *                                                  └─▶ MANUAL_REVIEW ─(人工通过)─▶ ON_SALE
+ *
+ * 另两条「横切」流转（与上图的审核链路正交）：
+ *   ON_SALE / TRADING ──▶ OFF_SHELF（用户或管理员下架）
+ *   TRADING ──▶ ON_SALE（P11：交易取消，商品重新回到在售）
  * </pre>
  *
  * <p>说明：APPROVED 是「审核通过、等待上架」的瞬时态，后端在同一事务内紧接着置为 ON_SALE；
@@ -119,7 +122,7 @@ public enum ProductStatus {
             case REJECTED -> to == PENDING_REVIEW;
             case ON_SALE -> to == OFF_SHELF || to == TRADING || to == PENDING_REVIEW;
             case OFF_SHELF -> to == PENDING_REVIEW;
-            case TRADING -> to == SOLD || to == OFF_SHELF;
+            case TRADING -> to == SOLD || to == OFF_SHELF || to == ON_SALE;
             case SOLD -> false;
         };
     }
