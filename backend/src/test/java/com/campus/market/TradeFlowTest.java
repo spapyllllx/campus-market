@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * P11 交易申请与交易状态流转 —— 集成测试（真实 HTTP 链路）。
+ * <p>P12 在同一类内补第 ⑦ 组用例（status 多值筛选），未改动既有六组。
  *
  * <p>覆盖 P11 启动指令 §八交付要求点名的验收项：
  * <ol>
@@ -44,7 +46,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       → {@link #cancelFlowAndTradingToOnSaleRollback}</li>
  *   <li><b>我的交易列表（买/卖双向 + role/status/productId 筛选 + 参数校验）</b>、
  *       <b>详情越权 403 / 不存在 410 / 未登录 401</b> → {@link #listDetailAndAccessControl}</li>
+ *   <li><b>status 多值筛选（P12 新增）</b>：聚合档「进行中 / 已完成+已取消」、**多值结果 == 各单值结果并集**、
+ *       空白段/尾逗号/重复值容错、任一非法值 400、与 role / productId 叠加
+ *       → {@link #listSupportsMultiValueStatusFilter}</li>
  * </ol>
+ *
+ * <p><b>P12 对既有用例零改动</b>：P12 只把 {@code status} 由单值扩为多值（契约 §8.10.3），
+ * 前六个用例断言的是单值与其余行为（不变量），未做任何放松或改写 —— 它们就是这次扩容的回归防线。
  *
  * <p><b>隔离</b>：账号用 {@code p11t} 前缀，所有断言都用本次运行唯一的 TAG 收敛，不假设"库是空的"。
  * 清理：@AfterAll 按外键顺序物理删除本类产生的交易 / 消息 / 会话 / 商品 / 信誉 / 用户。
@@ -361,6 +369,103 @@ class TradeFlowTest {
         assertNull(detailForB.get("cancelReason"), "未取消的交易 cancelReason 应为空");
     }
 
+    // ------------------------------------------------------------------ ⑦ status 多值筛选（P12）
+
+    /**
+     * P12 新增：{@code GET /trades} 的 {@code status} 支持**多值**（契约 §8.10.3）。
+     *
+     * <p>为什么需要它：「我的交易」页的 tab 要与「我的商品」页的聚合分组口径一致
+     * （「进行中」= {@code PENDING} + {@code ACCEPTED} + {@code TRADING}），
+     * 而后端此前只有单值 {@code .eq}。
+     *
+     * <p>本用例的判据刻意不用"结果条数"这种脆弱断言，而是用**集合等价**：
+     * 「多值查询的结果 == 各单值查询结果的并集」，这同时钉住了三件事 ——
+     * ① 多值真的生效（不是只取第一个）；② 没有多带状态进来；③ 单值语义未被改坏。
+     */
+    @Test
+    @Order(7)
+    void listSupportsMultiValueStatusFilter() {
+        // 造一笔"进行中"的交易：否则库里只剩 COMPLETED / CANCELLED，聚合档测不出东西
+        Long activeProductId = createProductAsSeller(TAG + " 多值筛选用键盘", "88.00");
+        prepareStatus(activeProductId, "ON_SALE");
+        Long activeConvId = startConversation(tokenA, activeProductId);
+        ResponseEntity<Map> createdActive = post("/trades", tradeBody(activeConvId, activeProductId), tokenA);
+        assertEquals(HttpStatus.OK, createdActive.getStatusCode(), "第三件商品发起交易应成功");
+        Long activeTradeId = ((Number) asMap(data(createdActive)).get("id")).longValue();
+        assertEquals(HttpStatus.OK, post("/trades/" + activeTradeId + "/accept", null, tokenB).getStatusCode());
+        assertEquals(HttpStatus.OK, post("/trades/" + activeTradeId + "/start", null, tokenB).getStatusCode());
+
+        // ---- ① 聚合档「进行中」= PENDING,ACCEPTED,TRADING ----
+        List<?> inProgress = recordsOf(get("/trades?pageSize=100&status=PENDING,ACCEPTED,TRADING", tokenA));
+        assertTrue(containsTrade(inProgress, activeTradeId), "「进行中」聚合档应含状态为 TRADING 的那笔");
+        assertTrue(inProgress.stream().allMatch(r -> {
+            String s = String.valueOf(((Map<?, ?>) r).get("status"));
+            return "PENDING".equals(s) || "ACCEPTED".equals(s) || "TRADING".equals(s);
+        }), "「进行中」聚合档不得含 COMPLETED / CANCELLED 的交易");
+        assertTrue(inProgress.stream().noneMatch(r ->
+                mainTradeId.equals(((Number) ((Map<?, ?>) r).get("id")).longValue())),
+                "已完成的交易不得出现在「进行中」档里");
+
+        // ---- ② 集合等价：多值 == 各单值之并集（最强判据）----
+        List<?> finished = recordsOf(get("/trades?pageSize=100&status=COMPLETED,CANCELLED", tokenA));
+        assertTrue(containsTrade(finished, mainTradeId), "「已完成/已取消」聚合档应含已完成的交易");
+        assertTrue(finished.stream().noneMatch(r ->
+                activeTradeId.equals(((Number) ((Map<?, ?>) r).get("id")).longValue())),
+                "「已完成/已取消」聚合档不得含进行中的交易");
+        assertSameIds(finished,
+                unionOf(get("/trades?pageSize=100&status=COMPLETED", tokenA),
+                        get("/trades?pageSize=100&status=CANCELLED", tokenA)),
+                "多值查询结果必须等于各单值查询结果的并集");
+        assertSameIds(inProgress,
+                unionOf(get("/trades?pageSize=100&status=PENDING", tokenA),
+                        get("/trades?pageSize=100&status=ACCEPTED", tokenA),
+                        get("/trades?pageSize=100&status=TRADING", tokenA)),
+                "「进行中」多值查询结果必须等于三个单值结果并集");
+
+        // 单值语义未变：与 P11 的单值 .eq 行为一致
+        assertTrue(recordsOf(get("/trades?pageSize=100&status=TRADING", tokenA)).stream()
+                        .allMatch(r -> "TRADING".equals(((Map<?, ?>) r).get("status"))),
+                "单值 status 仍应只筛一个状态");
+
+        // ---- ③ 容错：空白段 / 尾逗号 / 重复值 都不该报错 ----
+        List<Long> completedIds = idsOf(get("/trades?pageSize=100&status=COMPLETED", tokenA));
+        // 注意：这里写**真实空格**而不是 %20 —— TestRestTemplate 会把模板里的 %20 当成字面量再编码一次
+        //（→ 服务端收到 %2520，解出来是 "%20CANCELLED%20"，于是合法地返回 400）。
+        // 真实空格由装置自己编码成 %20，才是"值两端带空白"这个用例的真实输入。
+        assertSameIds(recordsOf(get("/trades?pageSize=100&status=COMPLETED, CANCELLED ", tokenA)),
+                unionOf(get("/trades?pageSize=100&status=COMPLETED", tokenA),
+                        get("/trades?pageSize=100&status=CANCELLED", tokenA)),
+                "值两端的空白应被忽略（等价于不带空白）");
+        assertSameIds(recordsOf(get("/trades?pageSize=100&status=COMPLETED,", tokenA)), completedIds,
+                "尾逗号产生的空段应被忽略");
+        assertSameIds(recordsOf(get("/trades?pageSize=100&status=COMPLETED,COMPLETED", tokenA)), completedIds,
+                "重复值应去重，结果与单值一致");
+
+        // ---- ④ 非法值：任一非法即 400，且不因"位置靠后"被放过 ----
+        assertEquals(HttpStatus.BAD_REQUEST,
+                get("/trades?status=COMPLETED,NOT_A_STATUS", tokenA).getStatusCode(),
+                "多值里含非法值（在后）应 400");
+        assertEquals(HttpStatus.BAD_REQUEST,
+                get("/trades?status=NOT_A_STATUS,COMPLETED", tokenA).getStatusCode(),
+                "多值里含非法值（在前）应 400");
+        assertEquals(HttpStatus.BAD_REQUEST, get("/trades?status=NOT_A_STATUS", tokenA).getStatusCode(),
+                "单值非法仍应 400（P11 行为不变）");
+
+        // ---- ⑤ role 与 status 两个维度可叠加（交集）----
+        List<?> receivedFinished = recordsOf(
+                get("/trades?pageSize=100&role=received&status=COMPLETED,CANCELLED", tokenB));
+        assertTrue(receivedFinished.stream().allMatch(r -> "received".equals(((Map<?, ?>) r).get("role"))),
+                "role 与 status 叠加后结果必须同时满足两个维度");
+        assertSameIds(receivedFinished, idsOf(get("/trades?pageSize=100&status=COMPLETED,CANCELLED", tokenB)),
+                "本用例里 B 是全部交易的卖家，received 视角应与 A 的双向结果一致");
+
+        // ---- ⑥ 与 productId 叠加 ----
+        List<?> ofActiveProduct = recordsOf(
+                get("/trades?pageSize=100&productId=" + activeProductId + "&status=PENDING,ACCEPTED,TRADING", tokenA));
+        assertTrue(ofActiveProduct.size() == 1 && containsTrade(ofActiveProduct, activeTradeId),
+                "productId 与多值 status 叠加应只返回该商品下匹配状态的那一笔");
+    }
+
     // ------------------------------------------------------------------ 清理
 
     @AfterAll
@@ -459,6 +564,38 @@ class TradeFlowTest {
 
     private List<?> recordsOf(ResponseEntity<Map> resp) {
         return asList(asMap(data(resp)).get("records"));
+    }
+
+    /** 把若干次查询的结果收成一个去重、排序的 id 列表 —— 用于"多值 == 各单值并集"这类集合等价断言 */
+    @SafeVarargs
+    private List<Long> unionOf(ResponseEntity<Map>... responses) {
+        List<Long> ids = new ArrayList<>();
+        for (ResponseEntity<Map> response : responses) {
+            ids.addAll(idsOf(response));
+        }
+        return distinctSorted(ids);
+    }
+
+    /** 一次查询命中的 id 集合（去重、排序，与返回顺序无关） */
+    private List<Long> idsOf(ResponseEntity<Map> response) {
+        return distinctSorted(idListOf(recordsOf(response)));
+    }
+
+    /** 断言一次查询命中的 id 集合与期望 id 集合完全相同 */
+    private void assertSameIds(List<?> actualRecords, List<Long> expectedIds, String message) {
+        assertEquals(expectedIds, distinctSorted(idListOf(actualRecords)), message);
+    }
+
+    private List<Long> idListOf(List<?> records) {
+        List<Long> ids = new ArrayList<>();
+        for (Object row : records) {
+            ids.add(((Number) ((Map<?, ?>) row).get("id")).longValue());
+        }
+        return ids;
+    }
+
+    private List<Long> distinctSorted(List<Long> ids) {
+        return ids.stream().distinct().sorted().toList();
     }
 
     private boolean containsTrade(List<?> records, Long id) {

@@ -16,9 +16,13 @@
       </template>
 
       <!-- P11：与本次商谈对应的那笔交易。已存在就直接展示（买家看进度、卖家在此确认/开始/完成）；
-           还不存在且我是买家时，给一个「发起交易」次级入口（与商品详情页主入口同一个接口）。 -->
+           还不存在且我是买家时，给一个「发起交易」次级入口（与商品详情页主入口同一个接口）。
+           P12：卡片下方再给一条「查看该商品的交易记录」次级链接（参数 D），把链路接到交易列表页。 -->
       <div v-if="trade" class="trade-slot">
         <TradeCard :trade="trade" @changed="onTradeChanged" />
+        <el-button link type="primary" size="small" @click="goTradeRecords">
+          查看该商品的交易记录
+        </el-button>
       </div>
       <div v-else-if="canInitiate" class="trade-slot">
         <el-button type="primary" :loading="tradeLoading" @click="handleStartTrade">
@@ -163,6 +167,12 @@ async function handleStartTrade() {
 /** 交易流转后：用最新 VO 替换卡片内容，让页面立刻反映新状态（不刷新整页） */
 function onTradeChanged(latest) {
   if (latest) trade.value = latest
+}
+
+/** P12：跳到「我的交易」并按本会话的商品收窄（参数 D，与商品详情页同一入口） */
+function goTradeRecords() {
+  if (!meta.value?.productId) return
+  router.push({ path: '/trades', query: { productId: String(meta.value.productId) } })
 }
 
 function formatTime(value) {

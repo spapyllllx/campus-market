@@ -13,9 +13,12 @@ import lombok.EqualsAndHashCode;
  * <ul>
  *   <li>{@code role}：{@code initiated}（我发起的 = 我是买家）/ {@code received}（我收到的 = 我是卖家）；
  *       不传 = 买 + 卖双向；传其它值 → 400（不静默忽略）。</li>
- *   <li>{@code status}：交易状态枚举名（PENDING/ACCEPTED/TRADING/COMPLETED/CANCELLED）；传非法值 → 400。</li>
+ *   <li>{@code status}：交易状态枚举名（PENDING/ACCEPTED/TRADING/COMPLETED/CANCELLED）。
+ *       <b>P12 起支持多值</b>：逗号分隔（如 {@code PENDING,ACCEPTED,TRADING}），服务层按 {@code .in(...)} 处理，
+ *       使「我的交易」页能给出「进行中」这类聚合档。单值语义与此前完全一致；
+ *       任一值非法 → 400（整请求拒绝，不做"丢掉非法值继续查"的静默降级）。</li>
  *   <li>{@code productId}：只看"某件商品"的我的交易。详情页 / 聊天页需要按商品定位当前这笔交易，
- *       故在最小必要范围内加这一个筛选（P12 的完整"我的交易"列表页仍不做）。</li>
+ *       「我的交易」页（P12）再用它做"查看该商品的交易记录"的入口。</li>
  * </ul>
  *
  * <p>无论怎么筛，"我的"这条底线恒成立：结果集只能是 {@code buyer_id = 我} 或 {@code seller_id = 我} 的行，
@@ -28,7 +31,12 @@ public class TradeQuery extends PageQuery {
     /** initiated=我发起的 / received=我收到的 / 空=双向 */
     private String role;
 
-    /** 交易状态枚举名 */
+    /**
+     * 交易状态枚举名，<b>支持逗号分隔的多值</b>（P12）。
+     *
+     * <p>单值：{@code TRADING}；多值：{@code PENDING,ACCEPTED,TRADING}。
+     * 服务层切分后走 {@code .in(...)}，故单值行为与 P11 的单值 {@code .eq} 完全等价。
+     */
     private String status;
 
     /** 只看某件商品的我的交易 */

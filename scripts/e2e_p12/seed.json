@@ -1,0 +1,112 @@
+{
+  "tag": "E2EP12136154",
+  "buyer": {
+    "username": "e2etp12buyer136154",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA5MTUiLCJ1c2VybmFtZSI6ImUyZXRwMTJidXllcjEzNjE1NCIsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzkwMTM2MTU1LCJleHAiOjE3OTAyMjI1NTV9.B7v-CxdLvPU1n9P7Ote8WS4CbpnwidfmxWpoNQM2LysKyUFE_-ugn0cmOe2z_JzyjFpgeXZeAeoCvRAhwJ9_Hg",
+    "id": 900915
+  },
+  "seller": {
+    "username": "e2etp12seller136154",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDA5MTYiLCJ1c2VybmFtZSI6ImUyZXRwMTJzZWxsZXIxMzYxNTQiLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5MDEzNjE1NSwiZXhwIjoxNzkwMjIyNTU1fQ.PnAtj6qduLbcGp5ANn8DM-AiOfyTtC-QVwVZEgf0NAE2LKXj1Vjx6jQtjWv93lbTvpAz01v1bj9D1VlhhLOtsg",
+    "id": 900916
+  },
+  "products": {
+    "seller": {
+      "S01": 901288,
+      "S02": 901289,
+      "S03": 901290,
+      "S04": 901291,
+      "S05": 901292,
+      "S06": 901293,
+      "S07": 901294,
+      "S08": 901295,
+      "S09": 901296
+    },
+    "buyer": {
+      "B01": 901297,
+      "B02": 901298,
+      "B03": 901299
+    }
+  },
+  "trades": {
+    "S01": {
+      "id": 900057,
+      "tradeNo": "T20260923120237524113",
+      "productId": 901288
+    },
+    "S02": {
+      "id": 900058,
+      "tradeNo": "T20260923120237766804",
+      "productId": 901289
+    },
+    "S03": {
+      "id": 900059,
+      "tradeNo": "T20260923120237994423",
+      "productId": 901290
+    },
+    "S04": {
+      "id": 900060,
+      "tradeNo": "T20260923120238211373",
+      "productId": 901291
+    },
+    "S05": {
+      "id": 900061,
+      "tradeNo": "T20260923120238571971",
+      "productId": 901292
+    },
+    "S06": {
+      "id": 900062,
+      "tradeNo": "T20260923120238796655",
+      "productId": 901293
+    },
+    "S07": {
+      "id": 900063,
+      "tradeNo": "T20260923120239033027",
+      "productId": 901294
+    },
+    "S08": {
+      "id": 900064,
+      "tradeNo": "T20260923120239148829",
+      "productId": 901295
+    },
+    "B01": {
+      "id": 900065,
+      "tradeNo": "T20260923120239375927",
+      "productId": 901297
+    },
+    "B02": {
+      "id": 900066,
+      "tradeNo": "T20260923120239603700",
+      "productId": 901298
+    },
+    "B03": {
+      "id": 900067,
+      "tradeNo": "T20260923120239748275",
+      "productId": 901299
+    },
+    "S09": {
+      "id": 900068,
+      "tradeNo": "T20260923120239876787",
+      "productId": 901296
+    }
+  },
+  "expect": {
+    "sellerAllTotal": 12,
+    "sellerInitiated": 3,
+    "sellerReceived": 9,
+    "inProgress": 4,
+    "inProgressInitiated": 1,
+    "inProgressReceived": 3,
+    "completed": 5,
+    "cancelled": 3,
+    "page1Cards": 10,
+    "page2Cards": 2,
+    "newestTradeNo": "T20260923120239876787",
+    "newestProductTitle": "E2EP12136154 S09 卖家发布的商品",
+    "actionProductId": 901296,
+    "emptyCaseProductId": 901297,
+    "detailProductId": 901292
+  }
+}

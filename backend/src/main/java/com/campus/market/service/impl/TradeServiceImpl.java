@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -276,6 +277,15 @@ public class TradeServiceImpl implements TradeService {
 
     // ------------------------------------------------------------------ 私有辅助
 
+    /**
+     * 拼装「我的交易」查询条件。
+     *
+     * <p>{@code role} 与 {@code status} 是**两个可叠加的维度**（契约 §8.10.3）：前者决定"我以哪个身份参与"，
+     * 后者决定"交易处在哪个阶段"。两者同时传时条件取交集。
+     *
+     * <p><b>P12 变更</b>：{@code status} 由单值 {@code .eq} 扩为多值 {@code .in}（见 {@link #parseStatuses}），
+     * 以支持「我的交易」页的「进行中」聚合档；单值语义不变。
+     */
     private LambdaQueryWrapper<Trade> buildWrapper(Long userId, TradeQuery q) {
         LambdaQueryWrapper<Trade> wrapper = new LambdaQueryWrapper<>();
         String role = trimToNull(q.getRole());
@@ -291,7 +301,11 @@ public class TradeServiceImpl implements TradeService {
         }
         String status = trimToNull(q.getStatus());
         if (status != null) {
-            wrapper.eq(Trade::getStatus, parseStatus(status));
+            List<TradeStatus> statuses = parseStatuses(status);
+            // 切分后没有任何有效值（如只传了 ","）→ 不施加状态条件，等同于不传
+            if (!statuses.isEmpty()) {
+                wrapper.in(Trade::getStatus, statuses);
+            }
         }
         if (q.getProductId() != null) {
             wrapper.eq(Trade::getProductId, q.getProductId());
@@ -365,6 +379,33 @@ public class TradeServiceImpl implements TradeService {
             }
         }
         throw new BusinessException(ResultCode.ERROR, "交易编号生成失败，请重试");
+    }
+
+    /**
+     * 解析 {@code status} 参数（P12 起支持多值，契约 §8.10.3）。
+     *
+     * <p>规则：
+     * <ul>
+     *   <li>按逗号切分，<b>空白段忽略</b>（{@code "TRADING,"} 与 {@code "TRADING"} 等价）；</li>
+     *   <li>去重，避免 {@code IN (TRADING, TRADING)} 这种冗余 SQL；</li>
+     *   <li><b>任一值非法即 400</b>（{@link #parseStatus} 抛 {@code PARAM_ERROR}）——
+     *       刻意**不**做"跳过非法值、用剩下的继续查"的静默降级：那会让前端把拼错的枚举名
+     *       当成"这个档位刚好没数据"，把配置错误伪装成正常空结果。</li>
+     * </ul>
+     */
+    private List<TradeStatus> parseStatuses(String text) {
+        List<TradeStatus> statuses = new ArrayList<>();
+        for (String part : text.split(",")) {
+            String token = part.trim();
+            if (token.isEmpty()) {
+                continue;
+            }
+            TradeStatus parsed = parseStatus(token);
+            if (!statuses.contains(parsed)) {
+                statuses.add(parsed);
+            }
+        }
+        return statuses;
     }
 
     private TradeStatus parseStatus(String text) {

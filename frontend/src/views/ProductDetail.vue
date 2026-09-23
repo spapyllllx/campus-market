@@ -166,6 +166,16 @@
              只在"我是这笔交易的参与方"时出现 —— 第三方拉不到自己的交易，卡片自然不渲染。 -->
         <TradeCard v-if="myTrade" :trade="myTrade" @changed="onTradeChanged" />
 
+        <!-- P12：把「商品 → 沟通 → 交易 → 交易记录」串成一条可演示的线（参数 D）。
+             刻意放在 .actions 之外的独立一行：操作区是"对这件商品做什么"，本链接是"去看我的交易列表"，
+             两者语义不同，混在一起会让操作区越来越杂。
+             未登录不展示 —— /trades 需要登录，给游客一个点了就被弹去登录页的链接反而更差。 -->
+        <div v-if="store.isLogin" class="trade-record-link">
+          <el-button link type="primary" size="small" @click="goTradeRecords">
+            查看该商品的交易记录
+          </el-button>
+        </div>
+
         <el-divider />
 
         <div class="section">
@@ -451,6 +461,11 @@ function goLogin() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
+/** P12：跳到「我的交易」并按本商品收窄（列表页会读 ?productId= 作为筛选条件） */
+function goTradeRecords() {
+  router.push({ path: '/trades', query: { productId: String(product.value.id) } })
+}
+
 /**
  * 联系卖家（P10）：未登录先引导登录；已登录则按商品发起/获取会话并跳到聊天页。
  * 后端会校验「非本人商品 + 商品处于公开状态」，自己商品或下架/待审商品会被 409 拦下
@@ -685,6 +700,11 @@ watch(product, (val) => {
 .fav-count {
   font-size: 12px;
   color: #909399;
+}
+
+/* P12：交易记录入口 */
+.trade-record-link {
+  margin-top: 8px;
 }
 
 .section-title {

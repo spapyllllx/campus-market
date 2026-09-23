@@ -63,6 +63,15 @@ const routes = [
     meta: { title: '我的消息', requiresAuth: true }
   },
   {
+    // P12：我的交易（发起 / 收到 × 进行中 / 已完成 / 已取消）。
+    // 消费 P11 已交付的 GET /trades（P12 仅把 status 扩为多值以支持聚合档，契约 §8.10.3）。
+    // 可带 ?productId=x 收窄到某件商品（商品详情页 / 聊天页的"查看该商品的交易记录"入口）。
+    path: '/trades',
+    name: 'MyTrades',
+    component: () => import('@/views/MyTrades.vue'),
+    meta: { title: '我的交易', requiresAuth: true }
+  },
+  {
     // P10：与某个卖家的聊天页（消息与商品关联）
     path: '/conversations/:id',
     name: 'Chat',
