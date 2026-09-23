@@ -17,6 +17,7 @@ import com.campus.market.mapper.ReviewMapper;
 import com.campus.market.mapper.TradeMapper;
 import com.campus.market.mapper.UserMapper;
 import com.campus.market.security.SecurityUtils;
+import com.campus.market.service.CreditService;
 import com.campus.market.service.ReviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,8 @@ public class ReviewServiceImpl implements ReviewService {
     private final TradeMapper tradeMapper;
     private final ProductMapper productMapper;
     private final UserMapper userMapper;
+    /** P14：评价落库后重算被评价人的信誉分（后端统一计算，前端无任何写入入口） */
+    private final CreditService creditService;
 
     // ------------------------------------------------------------------ 创建评价
 
@@ -104,6 +107,11 @@ public class ReviewServiceImpl implements ReviewService {
         review.setRating(rating);
         review.setContent(content);
         reviewMapper.insert(review);
+
+        // P14：评价是信誉分的唯一输入来源。评价落库后立刻全量重算「被评价人」的信誉分，
+        // 与本次 insert 同事务 —— 要么评价和分数一起生效，要么一起回滚，不会出现"评了但分没动"。
+        // 重算的是 reviewee 而不是 reviewer：评价别人不影响自己的信誉。
+        creditService.recalculate(revieweeId);
 
         Product product = productMapper.selectById(trade.getProductId());
         User reviewer = userMapper.selectById(userId);

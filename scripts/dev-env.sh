@@ -17,6 +17,41 @@
 #   cd backend && mvn spring-boot:run    # 启动后端
 # ============================================================================
 
+# --- 0. 项目根自证（防"跑串"屏障 · 2026-09-23 新增）---
+# 背景：本机同时有多个项目（campus-market / tutor 等）与多个 WorkBuddy 会话。
+# WorkBuddy 会话的默认 cwd 是会话工作区目录，不会自动指向项目根；一旦会话跑串，
+# mvn / 脚本就会在错误的项目树上执行。因此：source 本脚本时，当前目录必须在本仓库内，
+# 否则立即报错退出（source 场景 return，直接执行场景 exit）。
+#
+# 实现注意（本机实测坑）：
+#   1. 路径归一化用 cygpath -m 后做【不区分大小写】比较 —— 本机 PATH 里的 git 可能是
+#      D 盘安装版，`git rev-parse --show-toplevel` 返回 "E:/projects/..."（Windows 风格），
+#      而 pwd 给出 "/e/projects/..."（POSIX 风格），直接字符串比较永远不等。
+#   2. git 探测只做【可选】的加强校验（防脚本被复制到别处运行）：git 不可用时跳过，
+#      不让屏障本身失效。
+_DEV_ENV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+_DEV_ENV_ROOT_M="$(cygpath -m "$_DEV_ENV_ROOT" 2>/dev/null || echo "$_DEV_ENV_ROOT")"
+_DEV_ENV_PWD_M="$(cygpath -m "$PWD" 2>/dev/null || echo "$PWD")"
+case "${_DEV_ENV_PWD_M,,}" in
+  "${_DEV_ENV_ROOT_M,,}"|"${_DEV_ENV_ROOT_M,,}"/*) ;;   # 在仓库内，放行
+  *)
+    echo "[dev-env] ✗ 致命：当前目录 $PWD 不在 campus-market 仓库（$_DEV_ENV_ROOT）内。"
+    echo "[dev-env]   请先 cd 到项目根或其子目录再 source，避免把命令跑进别的项目。"
+    unset _DEV_ENV_ROOT _DEV_ENV_ROOT_M _DEV_ENV_PWD_M
+    return 1 2>/dev/null || exit 1
+    ;;
+esac
+_devenv_git_top="$(git -C "$_DEV_ENV_ROOT" rev-parse --show-toplevel 2>/dev/null)"
+if [ -n "$_devenv_git_top" ]; then
+  _devenv_git_top="$(cygpath -m "$_devenv_git_top" 2>/dev/null || echo "$_devenv_git_top")"
+  if [ "${_devenv_git_top,,}" != "${_DEV_ENV_ROOT_M,,}" ]; then
+    echo "[dev-env] ✗ 致命：本脚本被复制到了仓库外运行（脚本在 $_DEV_ENV_ROOT，git toplevel=$_devenv_git_top），中止。"
+    unset _DEV_ENV_ROOT _DEV_ENV_ROOT_M _DEV_ENV_PWD_M _devenv_git_top
+    return 1 2>/dev/null || exit 1
+  fi
+fi
+unset _devenv_git_top
+
 # --- 1. 补齐 coreutils ---
 _PORTABLE_GIT="/c/Users/spapy/.workbuddy/binaries/PortableGit/versions/1.2.0/usr/bin"
 if [ -d "$_PORTABLE_GIT" ]; then

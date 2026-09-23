@@ -1,0 +1,102 @@
+{
+  "tag": "E2EP14173418",
+  "buyer": {
+    "username": "e2etp14buyer173418",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDExNTUiLCJ1c2VybmFtZSI6ImUyZXRwMTRidXllcjE3MzQxOCIsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzkwMTczNDE4LCJleHAiOjE3OTAyNTk4MTh9._3f2b6iQrOz81IiGbZAJ4kNtzpOoe_R8wqeHvYDsBJviYDkCDTl6HilPiM9eswM3XM6NQ_ZgwoDB2R_-pfjDJA",
+    "id": 901155
+  },
+  "seller": {
+    "username": "e2etp14seller173418",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDExNTYiLCJ1c2VybmFtZSI6ImUyZXRwMTRzZWxsZXIxNzM0MTgiLCJyb2xlIjoiVVNFUiIsImlhdCI6MTc5MDE3MzQxOCwiZXhwIjoxNzkwMjU5ODE4fQ.iicW4crSjVed5oRCJo8ZhVWgmZ0XAFfleLdhNkL5WBKWYaSyGeFF_KgfeHAPNIdKihemZpMZRiebgRlwYxw5Jg",
+    "id": 901156
+  },
+  "fresh": {
+    "username": "e2etp14fresh173418",
+    "password": "Test@123456",
+    "token": "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI5MDExNTciLCJ1c2VybmFtZSI6ImUyZXRwMTRmcmVzaDE3MzQxOCIsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzkwMTczNDE4LCJleHAiOjE3OTAyNTk4MTh9.R7svOx9sYaF--IgZpjO1hiRS5rOuzz262vjQSowgEByclZMpwzp72NchYrRxZthpGm6l_KYS9i62Vy6OpXLLkg",
+    "id": 901157
+  },
+  "products": {
+    "p1": 901650,
+    "p2": 901651
+  },
+  "trades": {
+    "t1": {
+      "id": 900149,
+      "tradeNo": "T20260923222339343634",
+      "productId": 901650,
+      "productTitle": "E2EP14173418 待评价显示器",
+      "productCover": null,
+      "buyerId": 901155,
+      "sellerId": 901156,
+      "buyerNickname": "E2E信誉买家",
+      "sellerNickname": "E2E信誉卖家",
+      "peerId": 901156,
+      "peerNickname": "E2E信誉卖家",
+      "price": 100.0,
+      "status": "PENDING",
+      "statusLabel": "待确认",
+      "remark": null,
+      "cancelReason": null,
+      "role": "initiated",
+      "canAccept": false,
+      "canStart": false,
+      "canComplete": false,
+      "canCancel": true,
+      "canReview": false,
+      "reviewedByMe": false,
+      "reviewedByPeer": false,
+      "createTime": "2026-09-23T22:23:39.3472214",
+      "acceptTime": null,
+      "completeTime": null,
+      "cancelTime": null
+    },
+    "t2": {
+      "id": 900150,
+      "tradeNo": "T20260923222339587744",
+      "productId": 901651,
+      "productTitle": "E2EP14173418 已被差评台灯",
+      "productCover": null,
+      "buyerId": 901155,
+      "sellerId": 901156,
+      "buyerNickname": "E2E信誉买家",
+      "sellerNickname": "E2E信誉卖家",
+      "peerId": 901156,
+      "peerNickname": "E2E信誉卖家",
+      "price": 100.0,
+      "status": "PENDING",
+      "statusLabel": "待确认",
+      "remark": null,
+      "cancelReason": null,
+      "role": "initiated",
+      "canAccept": false,
+      "canStart": false,
+      "canComplete": false,
+      "canCancel": true,
+      "canReview": false,
+      "reviewedByMe": false,
+      "reviewedByPeer": false,
+      "createTime": "2026-09-23T22:23:39.589902",
+      "acceptTime": null,
+      "completeTime": null,
+      "cancelTime": null
+    }
+  },
+  "expect": {
+    "sellerScoreBefore": 98,
+    "sellerScoreAfter": 96,
+    "sellerReceivedBefore": 1,
+    "sellerReceivedAfter": 2,
+    "sellerBadBefore": 1,
+    "sellerBadAfter": 2,
+    "buyerScore": 100,
+    "buyerReceived": 0,
+    "freshScore": 100,
+    "freshReceived": 0,
+    "completedTrades": 2,
+    "freshCompleted": 0,
+    "t1No": "T20260923222339343634"
+  }
+}

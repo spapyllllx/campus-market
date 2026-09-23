@@ -1,11 +1,13 @@
 package com.campus.market.controller;
 
 import com.campus.market.common.Result;
+import com.campus.market.dto.CreditVO;
 import com.campus.market.dto.PasswordUpdateRequest;
 import com.campus.market.dto.UserProfileUpdateRequest;
 import com.campus.market.dto.UserPublicVO;
 import com.campus.market.dto.UserVO;
 import com.campus.market.security.SecurityUtils;
+import com.campus.market.service.CreditService;
 import com.campus.market.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+    private final CreditService creditService;
 
     /** 本人的完整资料（含手机号、学号等私密字段） */
     @GetMapping("/me")
@@ -64,6 +67,19 @@ public class UserController {
     @GetMapping("/{id}")
     public Result<UserPublicVO> publicProfile(@PathVariable Long id) {
         return Result.ok(userService.getPublicProfile(id));
+    }
+
+    /**
+     * 用户信誉明细（P14，接口契约 §8.12）—— 只读投影，登录即可看。
+     *
+     * <p><b>刻意不提供 {@code /users/me/credit}</b>：它与 {@code /users/{id}/credit} 同形态（都是两段），
+     * 一旦并存就要依赖"字面量优先于路径变量"的匹配顺序，而本项目已经踩过
+     * {@code /products/{id}} 吃掉 {@code /products/my} 的坑（见 {@code SecurityConfig#PRIVATE_GET} 注释）。
+     * 本人明细同样走本接口，由前端传 {@code /users/me} 返回的 id —— 一条路径、零歧义。
+     */
+    @GetMapping("/{id}/credit")
+    public Result<CreditVO> credit(@PathVariable Long id) {
+        return Result.ok(creditService.getCreditDetail(id));
     }
 
     /**

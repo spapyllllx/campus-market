@@ -13,7 +13,7 @@
     </el-card>
 
     <template v-else-if="user">
-      <!-- P6：个人中心快捷入口。P12 补「我的交易」、P13 补「我的评价」，其余阶段（信誉 P14）仍在规划中，不提前做。 -->
+      <!-- P6：个人中心快捷入口。P12 补「我的交易」、P13 补「我的评价」；信誉明细见下方「我的信誉」卡片（P14）。 -->
       <el-card shadow="never" class="quick-card">
         <template #header><span>我的闲置</span></template>
         <div class="quick-row">
@@ -24,6 +24,30 @@
         <div class="quick-row quick-row-2nd">
           <el-button @click="router.push('/trades')">我的交易</el-button>
           <el-button @click="router.push('/reviews')">我的评价</el-button>
+        </div>
+      </el-card>
+
+      <!-- P14：我的信誉。只读明细 —— 信誉分由后端按收到的评价全量重算，前端没有任何写入入口 -->
+      <el-card shadow="never" class="mt-16">
+        <template #header><span>我的信誉</span></template>
+        <div v-if="creditLoading" class="credit-loading">信誉明细加载中…</div>
+        <div v-else-if="credit" class="credit-detail">
+          <div class="credit-score-big" :class="scoreClass">{{ credit.creditScore }}</div>
+          <div class="credit-meta">
+            <span>收到评价 {{ credit.receivedReviews }}</span>
+            <span>平均分 {{ avgText }}</span>
+            <span class="meta-good">好评 {{ credit.goodReviews }}</span>
+            <span class="meta-bad">差评 {{ credit.badReviews }}</span>
+          </div>
+          <div class="credit-meta">
+            <span>完成交易 {{ credit.completedTrades }}</span>
+            <span>取消交易 {{ credit.cancelledTrades }}</span>
+          </div>
+        </div>
+        <div v-else class="credit-loading">—</div>
+        <div class="credit-tip">
+          信誉分由后端统一计算：5星 +2 / 4星 +1 / 3星 0 / 2星 -1 / 1星 -2，基准 100、上限 100，
+          只能随收到的评价变化，不可自行修改。
         </div>
       </el-card>
 
@@ -124,10 +148,11 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { getMyProfile, updateMyProfile, updatePassword } from '@/api/user'
+import { getCredit } from '@/api/credit'
 import { useUserStore } from '@/stores/user'
 
 const store = useUserStore()
@@ -150,6 +175,37 @@ const pwdFormRef = ref()
 const pwdLoading = ref(false)
 const pwdForm = reactive({ oldPassword: '', newPassword: '' })
 
+// P14：我的信誉（只读明细，后端统一计算，前端无写入入口）
+const credit = ref(null)
+const creditLoading = ref(false)
+
+const loadCredit = async () => {
+  if (!user.value?.id) return
+  creditLoading.value = true
+  try {
+    credit.value = await getCredit(user.value.id)
+  } catch (e) {
+    // 明细拿不到不阻断整页（个人资料才是本页主体）
+    credit.value = null
+  } finally {
+    creditLoading.value = false
+  }
+}
+
+/** 平均分：未收到评价时后端返回 null */
+const avgText = computed(() => {
+  const v = credit.value?.averageRating
+  return v === null || v === undefined ? '暂无' : Number(v).toFixed(1)
+})
+
+/** 分数配色，与商品详情页卖家信誉分同一口径（≥90 优 / ≥70 中 / 其余差） */
+const scoreClass = computed(() => {
+  const s = credit.value?.creditScore ?? 100
+  if (s >= 90) return 'score-good'
+  if (s >= 70) return 'score-mid'
+  return 'score-bad'
+})
+
 const editRules = {
   nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
   phone: [{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }],
@@ -171,6 +227,8 @@ const loadProfile = async () => {
     user.value = await getMyProfile()
     // 同步到 store，导航栏昵称才能跟着变
     store.userInfo = user.value
+    // P14：资料加载成功后顺带取信誉明细（失败不影响本页）
+    await loadCredit()
   } catch (e) {
     error.value = e.message || '加载个人资料失败'
   } finally {
@@ -268,6 +326,59 @@ onMounted(loadProfile)
 
 .credit-hint {
   margin-left: 6px;
+  font-size: 12px;
+  color: #909399;
+}
+
+/* P14：我的信誉明细 */
+.credit-loading {
+  font-size: 13px;
+  color: #909399;
+}
+
+.credit-detail {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.credit-score-big {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.score-good {
+  color: #67c23a;
+}
+
+.score-mid {
+  color: #e6a23c;
+}
+
+.score-bad {
+  color: #f56c6c;
+}
+
+.credit-meta {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #606266;
+}
+
+.meta-good {
+  color: #67c23a;
+}
+
+.meta-bad {
+  color: #f56c6c;
+}
+
+.credit-tip {
+  margin-top: 12px;
   font-size: 12px;
   color: #909399;
 }

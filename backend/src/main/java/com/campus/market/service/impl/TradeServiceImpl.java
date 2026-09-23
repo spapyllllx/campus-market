@@ -21,6 +21,7 @@ import com.campus.market.mapper.ReviewMapper;
 import com.campus.market.mapper.TradeMapper;
 import com.campus.market.mapper.UserMapper;
 import com.campus.market.security.SecurityUtils;
+import com.campus.market.service.CreditService;
 import com.campus.market.service.TradeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -90,6 +91,8 @@ public class TradeServiceImpl implements TradeService {
     private final ProductMapper productMapper;
     private final ReviewMapper reviewMapper;
     private final UserMapper userMapper;
+    /** P14：交易进入终态后重算双方的信誉交易计数（完成/取消次数） */
+    private final CreditService creditService;
 
     // ------------------------------------------------------------------ 发起交易
 
@@ -252,6 +255,10 @@ public class TradeServiceImpl implements TradeService {
         trade.setStatus(TradeStatus.COMPLETED);
         trade.setCompleteTime(LocalDateTime.now());
         tradeMapper.updateById(trade);
+        // P14：完成同样改变信誉统计（completed_trades +1、total_trades）—— 契约 §8.12.5 的触发点之一，
+        // 与状态变更同事务重算买卖双方（此前只挂了 cancel，complete 漏挂，2026-09-23 审计补上）
+        creditService.recalculate(trade.getBuyerId());
+        creditService.recalculate(trade.getSellerId());
         return toVO(trade, userId);
     }
 
@@ -282,6 +289,10 @@ public class TradeServiceImpl implements TradeService {
         trade.setCancelTime(LocalDateTime.now());
         trade.setCancelReason(reason);
         tradeMapper.updateById(trade);
+
+        // P14：取消同样改变信誉统计（取消次数 +1、累计交易数不含取消 → 需重算）
+        creditService.recalculate(trade.getBuyerId());
+        creditService.recalculate(trade.getSellerId());
         return toVO(trade, userId);
     }
 
