@@ -72,6 +72,14 @@ const routes = [
     meta: { title: '我的交易', requiresAuth: true }
   },
   {
+    // P13：我的评价（我发表的 / 我收到的，双向）。
+    // 消费 P13 新增的 GET /reviews（接口契约 §8.11）。只查"我参与"的评价，后端恒受"我的"约束。
+    path: '/reviews',
+    name: 'MyReviews',
+    component: () => import('@/views/MyReviews.vue'),
+    meta: { title: '我的评价', requiresAuth: true }
+  },
+  {
     // P10：与某个卖家的聊天页（消息与商品关联）
     path: '/conversations/:id',
     name: 'Chat',

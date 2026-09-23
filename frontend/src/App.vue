@@ -25,6 +25,8 @@
         <el-menu-item index="/conversations">我的消息</el-menu-item>
         <!-- P12：我的交易（与「我的消息」并列：沟通的下一步就是交易） -->
         <el-menu-item index="/trades">我的交易</el-menu-item>
+        <!-- P13：我的评价（与「我的交易」并列：交易完成的下一步就是评价） -->
+        <el-menu-item index="/reviews">我的评价</el-menu-item>
         <el-menu-item index="/profile">个人中心</el-menu-item>
         <el-sub-menu index="user">
           <template #title>
@@ -37,6 +39,7 @@
           <el-menu-item index="/favorites">我的收藏</el-menu-item>
           <el-menu-item index="/conversations">我的消息</el-menu-item>
           <el-menu-item index="/trades">我的交易</el-menu-item>
+          <el-menu-item index="/reviews">我的评价</el-menu-item>
           <el-menu-item v-if="store.isAdmin" index="/admin/audits">商品审核</el-menu-item>
           <el-menu-item v-if="store.isAdmin" index="/admin/categories">分类管理</el-menu-item>
           <el-menu-item @click="handleLogout">退出登录</el-menu-item>

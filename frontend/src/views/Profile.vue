@@ -13,14 +13,17 @@
     </el-card>
 
     <template v-else-if="user">
-      <!-- P6：个人中心先只接「我的商品 / 我的收藏」两个入口。
-           我的交易 / 我的评价 / 我的信誉分别属于 P12 / P13 / P14，不提前做。 -->
+      <!-- P6：个人中心快捷入口。P12 补「我的交易」、P13 补「我的评价」，其余阶段（信誉 P14）仍在规划中，不提前做。 -->
       <el-card shadow="never" class="quick-card">
         <template #header><span>我的闲置</span></template>
         <div class="quick-row">
           <el-button @click="router.push('/products/my')">我的商品</el-button>
           <el-button @click="router.push('/favorites')">我的收藏</el-button>
           <el-button type="primary" @click="router.push('/publish')">发布新商品</el-button>
+        </div>
+        <div class="quick-row quick-row-2nd">
+          <el-button @click="router.push('/trades')">我的交易</el-button>
+          <el-button @click="router.push('/reviews')">我的评价</el-button>
         </div>
       </el-card>
 
@@ -245,6 +248,10 @@ onMounted(loadProfile)
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.quick-row-2nd {
+  margin-top: 10px;
 }
 
 .card-header {

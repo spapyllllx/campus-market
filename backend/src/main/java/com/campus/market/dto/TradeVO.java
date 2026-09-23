@@ -81,6 +81,15 @@ public class TradeVO {
     /** 当前用户此刻能否「取消交易」（我是买卖任一方 且 交易未进入终态） */
     private boolean canCancel;
 
+    /** P13 新增：当前用户此刻能否「去评价」（交易 COMPLETED 且我尚未评过） */
+    private boolean canReview;
+
+    /** P13 新增：我是否已评价这笔交易 */
+    private boolean reviewedByMe;
+
+    /** P13 新增：对方是否已评价这笔交易 */
+    private boolean reviewedByPeer;
+
     private LocalDateTime createTime;
 
     private LocalDateTime acceptTime;

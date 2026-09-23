@@ -10,12 +10,14 @@ import com.campus.market.dto.TradeQuery;
 import com.campus.market.dto.TradeVO;
 import com.campus.market.entity.Conversation;
 import com.campus.market.entity.Product;
+import com.campus.market.entity.Review;
 import com.campus.market.entity.Trade;
 import com.campus.market.entity.User;
 import com.campus.market.enums.ProductStatus;
 import com.campus.market.enums.TradeStatus;
 import com.campus.market.mapper.ConversationMapper;
 import com.campus.market.mapper.ProductMapper;
+import com.campus.market.mapper.ReviewMapper;
 import com.campus.market.mapper.TradeMapper;
 import com.campus.market.mapper.UserMapper;
 import com.campus.market.security.SecurityUtils;
@@ -28,6 +30,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +88,7 @@ public class TradeServiceImpl implements TradeService {
     private final TradeMapper tradeMapper;
     private final ConversationMapper conversationMapper;
     private final ProductMapper productMapper;
+    private final ReviewMapper reviewMapper;
     private final UserMapper userMapper;
 
     // ------------------------------------------------------------------ 发起交易
@@ -166,10 +171,15 @@ public class TradeServiceImpl implements TradeService {
                 .selectList(new LambdaQueryWrapper<User>().in(User::getId, userIds))
                 .stream().collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
 
+        // P13：批量取回这些交易的评价人集合，供 TradeVO 推导 canReview/reviewedByMe/reviewedByPeer（避免 N+1）
+        Set<Long> tradeIds = list.stream().map(Trade::getId).collect(Collectors.toSet());
+        Map<Long, Set<Long>> reviewMap = loadReviewReviewerIds(tradeIds);
+
         List<TradeVO> vos = list.stream().map(t -> toVO(t, userId,
                 productMap.get(t.getProductId()),
                 userMap.get(t.getBuyerId()),
-                userMap.get(t.getSellerId()))).collect(Collectors.toList());
+                userMap.get(t.getSellerId()),
+                reviewMap)).collect(Collectors.toList());
         return new PageResult<>(vos, total, q.getPageNum(), q.getPageSize());
     }
 
@@ -435,18 +445,39 @@ public class TradeServiceImpl implements TradeService {
 
     // ------------------------------------------------------------------ VO 组装
 
+    /**
+     * 批量取回指定交易的"评价人集合"。
+     * <p>一次查询（{@code trade_id IN (...)}）覆盖整页交易，供 {@code toVO} 推导
+     * {@code canReview} / {@code reviewedByMe} / {@code reviewedByPeer}，避免 N+1。
+     */
+    private Map<Long, Set<Long>> loadReviewReviewerIds(Set<Long> tradeIds) {
+        Map<Long, Set<Long>> map = new HashMap<>();
+        if (tradeIds == null || tradeIds.isEmpty()) {
+            return map;
+        }
+        List<Review> reviews = reviewMapper.selectList(
+                new LambdaQueryWrapper<Review>().in(Review::getTradeId, tradeIds));
+        for (Review r : reviews) {
+            map.computeIfAbsent(r.getTradeId(), k -> new HashSet<>()).add(r.getReviewerId());
+        }
+        return map;
+    }
+
     private TradeVO toVO(Trade trade, Long userId) {
-        return toVO(trade, userId,
-                productMapper.selectById(trade.getProductId()),
-                userMapper.selectById(trade.getBuyerId()),
-                userMapper.selectById(trade.getSellerId()));
+        Product product = productMapper.selectById(trade.getProductId());
+        User buyer = userMapper.selectById(trade.getBuyerId());
+        User seller = userMapper.selectById(trade.getSellerId());
+        // P13：评价标记需按"当前用户 + review 表"推导，detail 单笔查询也走同一加载方法
+        Map<Long, Set<Long>> reviewMap = loadReviewReviewerIds(Collections.singleton(trade.getId()));
+        return toVO(trade, userId, product, buyer, seller, reviewMap);
     }
 
     /**
      * 组装 VO。<b>{@code role} / {@code peer*} / {@code can*} 全部按"当前登录用户视角"推导</b>，
      * 前端只展示、不自行判断 —— 见 {@link TradeVO} 类注释的两条原则。
      */
-    private TradeVO toVO(Trade trade, Long userId, Product product, User buyer, User seller) {
+    private TradeVO toVO(Trade trade, Long userId, Product product, User buyer, User seller,
+                         Map<Long, Set<Long>> reviewMap) {
         boolean asBuyer = Objects.equals(trade.getBuyerId(), userId);
         boolean asSeller = Objects.equals(trade.getSellerId(), userId);
         Long peerId = asBuyer ? trade.getSellerId() : trade.getBuyerId();
@@ -474,7 +505,16 @@ public class TradeServiceImpl implements TradeService {
         vo.setCanAccept(asSeller && status == TradeStatus.PENDING);
         vo.setCanStart(asSeller && status == TradeStatus.ACCEPTED);
         vo.setCanComplete((asBuyer || asSeller) && status == TradeStatus.TRADING);
+        Set<Long> reviewers = reviewMap == null ? Collections.emptySet()
+                : reviewMap.getOrDefault(trade.getId(), Collections.emptySet());
+        boolean reviewedByMe = reviewers.contains(userId);
+        boolean reviewedByPeer = reviewers.contains(peerId);
+        boolean canReview = status == TradeStatus.COMPLETED && !reviewedByMe;
+
         vo.setCanCancel((asBuyer || asSeller) && !status.isFinished());
+        vo.setCanReview(canReview);
+        vo.setReviewedByMe(reviewedByMe);
+        vo.setReviewedByPeer(reviewedByPeer);
         vo.setCreateTime(trade.getCreateTime());
         vo.setAcceptTime(trade.getAcceptTime());
         vo.setCompleteTime(trade.getCompleteTime());
