@@ -1,6 +1,8 @@
 <template>
   <div class="app-container">
-    <el-menu mode="horizontal" :router="true" :default-active="activeIndex" class="nav-menu">
+    <!-- P17：关闭 ellipsis（水平菜单默认 true）——把「我的交易/我的评价」等从「…」释放为显式顶栏项；
+         overflow-x:auto（见 scoped 样式）兜底窄屏横向滚动，避免溢出破版 -->
+    <el-menu mode="horizontal" :router="true" :default-active="activeIndex" :ellipsis="false" class="nav-menu">
       <!-- 品牌区做成普通元素而不是第二个 el-menu-item：el-menu 按 index 高亮，
            品牌项和「商品广场」都用 "/" 会导致两项同时高亮 -->
       <div class="logo" @click="router.push('/')">
@@ -126,6 +128,9 @@ body {
 <style scoped>
 .nav-menu {
   padding: 0 24px;
+  /* P17：与 :ellipsis=false 配套，窄屏时横向滚动而非溢出破版 */
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .nav-spacer {
