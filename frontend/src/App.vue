@@ -40,6 +40,7 @@
           <el-menu-item index="/conversations">我的消息</el-menu-item>
           <el-menu-item index="/trades">我的交易</el-menu-item>
           <el-menu-item index="/reviews">我的评价</el-menu-item>
+          <el-menu-item v-if="store.isAdmin" index="/admin/stats">数据统计</el-menu-item>
           <el-menu-item v-if="store.isAdmin" index="/admin/audits">商品审核</el-menu-item>
           <el-menu-item v-if="store.isAdmin" index="/admin/categories">分类管理</el-menu-item>
           <el-menu-item @click="handleLogout">退出登录</el-menu-item>

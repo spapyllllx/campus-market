@@ -110,6 +110,15 @@ const routes = [
     meta: { title: '商品审核', requiresAuth: true, requiresAdmin: true }
   },
   {
+    // P15：管理员数据统计（数据概览 + 全平台统计，纯数字卡片）。
+    // 所有数字来自后端聚合 SQL（§8.13），前端零聚合、零静态数字。
+    // requiresAdmin 只是体验层守卫，真正的权限校验在后端（/admin/** 双层鉴权）
+    path: '/admin/stats',
+    name: 'AdminStats',
+    component: () => import('@/views/admin/AdminStats.vue'),
+    meta: { title: '数据统计', requiresAuth: true, requiresAdmin: true }
+  },
+  {
     path: '/admin/categories',
     name: 'AdminCategoryManage',
     component: () => import('@/views/admin/CategoryManage.vue'),

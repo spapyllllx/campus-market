@@ -1,0 +1,29 @@
+{
+  "tag": "E2EP15221317",
+  "buyer": {
+    "username": "e2etp15buyer221317",
+    "password": "Test@123456",
+    "id": 901209
+  },
+  "seller": {
+    "username": "e2etp15seller221317",
+    "password": "Test@123456",
+    "id": 901210
+  },
+  "products": {
+    "p1": 901721
+  },
+  "trades": {
+    "t1": 900166
+  },
+  "expect": {
+    "userTotal": 3,
+    "productTotal": 1,
+    "productOnSale": 0,
+    "tradeTotal": 1,
+    "tradeCompleted": 1,
+    "reviewTotal": 2,
+    "aiAuditTotal": 1,
+    "manualReviewCount": 0
+  }
+}
