@@ -18,6 +18,7 @@ public enum ResultCode {
     UNAUTHORIZED(401, "未登录或登录已失效"),
     FORBIDDEN(403, "没有权限执行该操作"),
     NOT_FOUND(404, "资源不存在"),
+    METHOD_NOT_ALLOWED(405, "请求方法不被允许"),
     CONFLICT(409, "数据冲突，操作未生效"),
     DATA_NOT_EXIST(410, "数据不存在或已被删除"),
 

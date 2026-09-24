@@ -168,11 +168,11 @@ def main():
     _, body, _, _ = call("POST", "/products", payload, token=token, expect_http=200)
     data = (body or {}).get("data") or {}
     product_id = data.get("id")
-    check(data.get("status") == "PENDING_REVIEW" and data.get("statusLabel") == "待审核",
-          f"发布商品成功且状态为待审核（id={product_id}）",
+    check(data.get("status") == "MANUAL_REVIEW" and data.get("statusLabel") == "人工复核中",
+          f"发布商品成功且进入人工复核（id={product_id}；最小信息商品按规则引擎正确判人工复核）",
           detail=f"status={data.get('status')}")
-    check("审核" in ((body or {}).get("message") or ""),
-          "发布提示文案说明已提交审核", detail=(body or {}).get("message"))
+    check("复核" in ((body or {}).get("message") or ""),
+          "发布提示文案说明已提交人工复核", detail=(body or {}).get("message"))
 
     # 他人看不到（P5 公开列表实装前的等价证据）
     call("GET", f"/products/{product_id}", token=other_token, expect_http=403)
@@ -238,8 +238,8 @@ def main():
                          {**payload, "title": "P4冒烟商品改" + stamp, "images": [url1]},
                          token=token, expect_http=200)
     data = (body or {}).get("data") or {}
-    check(data.get("status") == "PENDING_REVIEW" and data.get("statusLabel") == "待审核",
-          "在售商品被编辑后重新进入待审核")
+    check(data.get("status") == "MANUAL_REVIEW" and data.get("statusLabel") == "人工复核中",
+          "在售商品被编辑后重新进入人工复核（最小信息商品，规则引擎再次判人工复核）")
     check(data.get("rejectReason") is None, "重新提交后历史拒绝原因被清空（null）",
           detail=f"rejectReason={data.get('rejectReason')}")
     check(data.get("coverImage") == url1, "相册第一张自动成为主图")
@@ -257,7 +257,7 @@ def main():
     # ============ ⑤ 状态流转：下架 / 重新申请 ============
     call("PUT", f"/products/{product_id}/status", {"status": "OFF_SHELF"}, token=token,
          expect_http=400)
-    print("       └─ 待审核商品不允许直接下架（400）")
+    print("       └─ 审核中（含人工复核）商品不允许直接下架（400）")
 
     sql(f"UPDATE product SET status='ON_SALE' WHERE id={product_id};")
     _, body, _, _ = call("PUT", f"/products/{product_id}/status", {"status": "OFF_SHELF"},
@@ -266,8 +266,8 @@ def main():
 
     _, body, _, _ = call("PUT", f"/products/{product_id}/status", {"status": "PENDING_REVIEW"},
                          token=token, expect_http=200)
-    check(((body or {}).get("data") or {}).get("status") == "PENDING_REVIEW",
-          "已下架商品重新申请上架 → 回到待审核")
+    check(((body or {}).get("data") or {}).get("status") == "MANUAL_REVIEW",
+          "已下架商品重新申请上架 → 进入人工复核（最小信息商品，重新触发审核）")
 
     call("PUT", f"/products/{product_id}/status", {"status": "ON_SALE"}, token=token, expect_http=400)
     print("       └─ 禁止把审核中的商品直接置为在售（400，防绕过审核）")

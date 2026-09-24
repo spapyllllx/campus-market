@@ -1,0 +1,15 @@
+{
+  "tag": "E2EP16239545",
+  "seller": {
+    "username": "e2etp16seller239545",
+    "password": "Test@123456",
+    "id": 901274
+  },
+  "products": {
+    "p1": 901810
+  },
+  "expect": {
+    "productId": 901810,
+    "sellerCreditAfterReview": 98
+  }
+}

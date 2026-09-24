@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -140,6 +141,25 @@ public class GlobalExceptionHandler {
         log.debug("[not-found] 路径不存在：{}", e.getResourcePath());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Result.fail(ResultCode.NOT_FOUND.getCode(), "请求的资源不存在"));
+    }
+
+    /**
+     * 请求方法不被允许（P16 修复）。
+     *
+     * <p>典型场景：对只读的统计 / 信誉接口发 POST / PUT。Spring 在 handler 解析阶段就抛出
+     * {@link HttpRequestMethodNotSupportedException}，若落到下面的兜底处理器会被当成未知异常返回 500，
+     * 但语义上应当是 405。这里显式拦截，给出明确的 405 + 受支持的方法列表。
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException e, HttpServletRequest request) {
+        String supported = (e.getSupportedMethods() != null)
+                ? String.join(", ", e.getSupportedMethods()) : "未知";
+        log.debug("[method-not-allowed] {} {} 不支持，受支持方法：{}",
+                e.getMethod(), request.getRequestURI(), supported);
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(Result.fail(ResultCode.METHOD_NOT_ALLOWED.getCode(),
+                        "请求方法不被允许（" + e.getMethod() + "），受支持的方法：" + supported));
     }
 
     /** 兜底：任何没预料到的异常，记完整堆栈，对外只给一句通用提示（不泄露内部细节） */
