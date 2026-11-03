@@ -92,6 +92,9 @@ credit_big(){ ab eval "(function(){var e=document.querySelector('.credit-score-b
 
 click_text() { ab eval "var e=[].slice.call(document.querySelectorAll('button')).find(function(x){return x.textContent.indexOf('$1')>-1}); if(e)e.click();"; }
 click_tab()  { ab eval "var e=[].slice.call(document.querySelectorAll('.el-tabs__item')).find(function(x){return x.textContent.indexOf('$1')>-1}); if(e)e.click();"; }
+# 按选择器点击（迭代三 UI 重构后登录/注册页也带全局导航，页面上有多个「登录」按钮，
+#  click_text「登录」会命中导航里的那个，必须按 .submit-btn 精确定位表单提交按钮）
+click_sel()  { ab eval "var e=document.querySelector('$1'); if(e)e.click();"; }
 click_card() { ab eval "var cards=[].slice.call(document.querySelectorAll('.product-card'));var c=cards.find(function(x){var t=x.querySelector('.title');return t&&t.textContent.indexOf('$1')>-1});if(c)c.click();"; }
 # 选中 el-rate 第 $1 颗星（index = $1-1）
 set_rate()   { local idx=$(( $1 - 1 )); ab eval "var items=document.querySelectorAll('.el-rate__item');if(items.length>$idx){items[$idx].click();}" >/dev/null; }
@@ -112,7 +115,7 @@ login() {
   ab open "$BASE/login" >/dev/null; sleep 2
   ab type 'input[placeholder="请输入用户名"]' "$1" >/dev/null
   ab type 'input[type="password"]' "$2" >/dev/null
-  click_text "登录" >/dev/null
+  click_sel ".submit-btn" >/dev/null
   local tk; tk="$(wait_fn token_state "|token=1|" 25)"
   echo "  登录 $1 → $(path_qs) $tk"
 }
@@ -123,9 +126,11 @@ register() {
   ab open "$BASE/register" >/dev/null; sleep 2
   ab type 'input[placeholder="字母开头，3~20 位字母/数字/下划线"]' "$1" >/dev/null
   ab type 'input[placeholder="6~20 位"]' "$2" >/dev/null
-  ab type 'input[placeholder="再次输入密码"]' "$2" >/dev/null
+  # 迭代三 UI 重构：确认密码框 placeholder 由「再次输入密码」改为「再次输入」
+  ab type 'input[placeholder="再次输入"]' "$2" >/dev/null
   ab type 'input[placeholder="其他用户看到的名字"]' "$3" >/dev/null
-  click_text "注册" >/dev/null
+  # 迭代三 UI 重构：提交按钮文案由「注册」改为「创建账号」，按 .submit-btn 点击更稳
+  click_sel ".submit-btn" >/dev/null
   local pq; pq="$(wait_fn path_qs "|path=/login|" 15)"
   echo "  注册 $1 → $pq"
   contains "$pq" "|path=/login|" "注册成功后应跳转到登录页"
