@@ -26,9 +26,9 @@
 |---|---|
 | 前端 dev server | 5173 |
 | 后端 API | 8081（上下文 `/api`） |
-| MySQL | 3308（映射到容器 3306） |
+| MySQL | 13308（映射到容器 3306） |
 
-> MySQL 之所以用 3308：本机 3306 已被 Windows 服务版 MySQL 占用，3307 已被其他项目容器占用。
+> MySQL 之所以用 13308：本机 3306 已被 Windows 服务版 MySQL 占用，3307–3406 整段被 Windows 系统预留端口（netsh excludedportrange）占用，故改用 13308。
 
 ---
 
@@ -67,8 +67,8 @@ docker ps --filter name=campus-market-mysql
 然后建表并初始化基础分类（两个脚本都可重复执行，不会丢数据）：
 
 ```bash
-mysql -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/schema.sql
-mysql -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/init_data.sql
+mysql -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/schema.sql
+mysql -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/init_data.sql
 ```
 
 预期：12 张表 + 44 条分类（10 个一级 + 34 个二级）。
@@ -76,7 +76,7 @@ mysql -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/init_data.sql
 ### 1.1 数据库一键自检
 
 ```bash
-mysql --force -h127.0.0.1 -P3308 -ucampus_app -p campus_market < database/_probe_constraints.sql
+mysql --force -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/_probe_constraints.sql
 ```
 
 该脚本故意触发全部唯一约束 / CHECK / 外键，验证它们真的生效，最后回滚不留数据。
@@ -169,8 +169,14 @@ npm run dev
 | `docs/接口契约.md` | 公共契约（API / 状态枚举 / Agent 输出格式 / 数据字典） |
 | `docs/演示手册.md` | P17 演示分镜 + 串词（12 张主链路截图对应四十五条演示流程） |
 | `docs/答辩材料.md` | P17 答辩要点（架构 / 闭环 / AI 定位 / 数据一致性 / 验收清单） |
+| `docs/迭代记录.md` | **三次迭代交付台账**（P0–P17 与 09-28 界面重构的迭代映射 + 证据；课程"三次迭代"要求对着这份讲） |
+| `docs/用户故事地图.md` | 47 条用户故事 + 8 段旅程的横向地图、纵向迭代切分 |
+| `docs/产品Backlog.md` | 48 条可执行条目（优先级 / 迭代 / 验收标准 / 实现证据）+ 未交付待办 |
+| `docs/UML模型.md` | 用例图 / 类图 / ER 图 / 商品与交易状态机 / 两条关键时序（PlantUML 源码） |
+| `docs/前端视觉设计规约.md` | 设计令牌（`--cm-*`）与组件规范，新增页面必须遵守 |
 
-> 新开对话时建议先读取 `docs/项目纪要.md` 与 `docs/接口契约.md` 恢复上下文。
+> 新开对话时建议先读取 `docs/项目纪要.md` 与 `docs/接口契约.md` 恢复上下文；
+> 答辩/验收前建议再读 `docs/迭代记录.md`（迭代口径）与 `docs/用户故事地图.md`（需求口径）。
 > 若文档与实际代码冲突，**以代码为准**并更新文档。
 
 ---
