@@ -8,11 +8,11 @@ spring:
     name: campus-market
   datasource:
     # 数据库为 docker/docker-compose.yml 起的独立 MySQL 8 容器，
-    # 宿主机端口 3308（3306 已被本机 Windows 服务版 MySQL 占用）
+    # 宿主机端口 13308（3308 已被本机 Windows 系统预留端口段 3307-3406 占用，故改用 13308）
     # ⚠️ characterEncoding 必须写 Java 字符集名 UTF-8，不能写 MySQL 字符集名 utf8mb4。
     #    写 utf8mb4 会直接抛 "Unsupported character encoding 'utf8mb4'"，连接永远建不起来
     #    （P1 首次真正执行 SQL 时才暴露出来的 P0 遗留隐患）。
-    url: jdbc:mysql://127.0.0.1:3308/campus_market?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://127.0.0.1:13308/campus_market?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: "${DB_USERNAME:campus_app}"
     # 口令不再写兜底默认值（P2 收尾整改）：默认值会随代码一起入库，等于把口令公开。
     # 本机真实口令放在 docker/.env（已被 .gitignore 忽略），

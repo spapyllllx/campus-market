@@ -156,10 +156,20 @@ def main():
         print("发布失败:", bulk, p1, p2, p3, p4, p5, p6)
         return 1
 
+    # 为【全部】商品上传一张柔和色封面，避免公开列表出现大片"暂无图片"占位，
+    # 让前端瀑布流验收有真实视觉内容（演示用纯色块；真实数据由用户上传照片）。
+    pastels = [
+        (233, 150, 122), (129, 199, 132), (144, 202, 249), (244, 162, 97), (161, 194, 250),
+        (174, 213, 173), (255, 206, 210), (186, 225, 215), (253, 235, 208), (199, 206, 234),
+        (224, 187, 228), (255, 218, 193), (178, 223, 219), (200, 182, 255), (255, 195, 195),
+    ]
+    all_pids = bulk + [p1, p2, p3, p4, p5, p6]
     tmp = tempfile.gettempdir()
-    pngs = [make_png(os.path.join(tmp, f"p5e2e_{i}.png"), rgb=c)
-            for i, c in enumerate([(233, 150, 122), (129, 199, 132), (144, 202, 249)], start=1)]
-    for pid, png in zip([p1, p2, p3], pngs):
+    for i, pid in enumerate(all_pids):
+        if not pid:
+            continue
+        rgb = pastels[i % len(pastels)]
+        png = make_png(os.path.join(tmp, f"p5e2e_{pid}.png"), w=600, h=760, rgb=rgb)
         upload_image(pid, png, token)
 
     # 浏览量直接改库设定：公开详情接口只做 +1 原子自增，无法一次设定到指定值

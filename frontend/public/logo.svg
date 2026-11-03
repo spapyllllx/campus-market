@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="换物局">
+  <defs>
+    <linearGradient id="hwj-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d4495e" />
+      <stop offset="100%" stop-color="#fb7185" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="32" height="32" rx="9" fill="url(#hwj-bg)" />
+  <g fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9.89 13.78 A6.5 6.5 0 0 1 22.11 13.78" fill="none" />
+    <path d="M18.64 11.85 L22.11 13.78" fill="none" />
+    <path d="M23.52 10.07 L22.11 13.78" fill="none" />
+    <path d="M22.11 18.22 A6.5 6.5 0 0 1 9.89 18.22" fill="none" />
+    <path d="M13.36 20.15 L9.89 18.22" fill="none" />
+    <path d="M8.48 21.93 L9.89 18.22" fill="none" />
+    <rect x="13" y="13" width="6" height="6" rx="1.8" stroke="none" />
+  </g>
+</svg>

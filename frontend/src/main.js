@@ -4,6 +4,9 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
+// 全局设计令牌：必须在 element-plus 样式之后引入，确保 --el-* 覆盖生效
+import '@/styles/design-tokens.css'
+
 import App from './App.vue'
 import router from './router'
 import { useUserStore } from '@/stores/user'

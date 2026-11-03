@@ -10,24 +10,27 @@
       <el-button v-if="store.isLogin" type="primary" @click="router.push('/publish')">我也要发布</el-button>
     </div>
 
-    <!-- 一级分类快捷入口：广场的主要使用方式是"按分类逛" -->
-    <div v-if="topCategories.length" class="cate-row">
-      <el-tag
-        class="cate-chip"
-        :effect="filters.categoryId === '' ? 'dark' : 'plain'"
-        @click="pickCategory('')"
-      >
-        全部
-      </el-tag>
-      <el-tag
-        v-for="cate in topCategories"
-        :key="cate.id"
-        class="cate-chip"
-        :effect="filters.categoryId === String(cate.id) ? 'dark' : 'plain'"
-        @click="pickCategory(cate.id)"
-      >
-        {{ cate.name }}
-      </el-tag>
+    <!-- 一级分类快捷入口：广场的主要使用方式是"按分类逛"。
+         21st.dev 风横向滚动吸附条：窄屏可滑动、两端渐隐、不换行破版 -->
+    <div v-if="topCategories.length" class="cate-wrap">
+      <div class="cate-scroller">
+        <div
+          class="cate-chip"
+          :class="{ 'is-active': filters.categoryId === '' }"
+          @click="pickCategory('')"
+        >
+          全部
+        </div>
+        <div
+          v-for="cate in topCategories"
+          :key="cate.id"
+          class="cate-chip"
+          :class="{ 'is-active': filters.categoryId === String(cate.id) }"
+          @click="pickCategory(cate.id)"
+        >
+          {{ cate.name }}
+        </div>
+      </div>
     </div>
 
     <ProductFilter :model-value="filters" :loading="loading" @search="handleSearch" />
@@ -46,16 +49,35 @@
       </template>
     </el-alert>
 
-    <div v-loading="loading" class="list-wrap">
-      <div v-if="!loading && !errorMsg && records.length === 0" class="state-block">
+    <!-- 列表区：相对定位，承载 ImageTrail 装饰层 -->
+    <div class="list-wrap">
+      <!-- 首屏加载：骨架屏卡片（瀑布流占位），而不是转圈 -->
+      <div v-if="loading && records.length === 0" class="grid skeleton-grid">
+        <div v-for="n in 12" :key="n" class="grid-item">
+          <div class="sk-card">
+            <div class="sk-cover" :style="{ aspectRatio: skeletonAspect(n) }" />
+            <div class="sk-body">
+              <div class="sk-line w-80" />
+              <div class="sk-line w-40" />
+              <div class="sk-line w-90" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 空态 -->
+      <div v-else-if="!loading && !errorMsg && records.length === 0" class="state-block">
         <el-empty :description="emptyText">
           <el-button v-if="hasAnyFilter" type="primary" @click="handleResetFromEmpty">清除筛选条件</el-button>
           <el-button v-else-if="store.isLogin" @click="router.push('/publish')">去发布第一件闲置</el-button>
         </el-empty>
       </div>
 
-      <div v-else class="grid">
-        <ProductCard v-for="item in records" :key="item.id" :product="item" />
+      <!-- 正常列表：Pinterest 风瀑布流（CSS columns） -->
+      <div v-else v-loading="loading && records.length > 0" class="grid">
+        <div v-for="item in records" :key="item.id" class="grid-item">
+          <ProductCard :product="item" :varied="true" />
+        </div>
       </div>
     </div>
 
@@ -81,7 +103,6 @@
  * 组件只负责"读 query → 请求 → 渲染"。
  * 这样做换来三件确定性收益：
  *   ① 刷新页面不丢筛选条件；② 浏览器前进/后退可用；③ 结果页可以直接发给同学。
- * 反面做法（用组件内部 state 存筛选）在"翻页后筛选条件被重置"这类问题上很难自证正确。
  *
  * 【为什么列表不显示卖家信息与相册】
  * 后端列表接口刻意不联查用户表与 product_image（避免 N+1），
@@ -90,6 +111,13 @@
  * 【空状态要区分两种情况】
  * "平台还没有商品"和"你的筛选没命中"给用户的下一步完全不同：
  * 前者引导去发布，后者引导清空筛选。
+ *
+ * 【设计优化 · 本文件】
+ *   - 分类入口改为 21st.dev 风横向滚动吸附条（不换行、窄屏可滑、两端渐隐）；
+ *   - 列表改为 Pinterest 风瀑布流（CSS columns），卡片按 id 派生封面比例制造错落节奏；
+ *   - 首屏加载改用骨架屏占位（替代转圈），分页刷新保留轻量 loading；
+ *   - 挂载 ImageTrail 指针拖尾装饰层（pointer-events:none）。
+ * 以上均为纯视觉/交互层改动，未触碰筛选、分页、状态、接口逻辑。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -273,11 +301,17 @@ async function handlePageChange(page) {
   await navigate(buildQuery())
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
+
+/** 骨架屏封面的错落比例，模拟瀑布流占位 */
+function skeletonAspect(n) {
+  const aspects = ['3 / 4', '1 / 1', '4 / 5', '4 / 3', '5 / 6']
+  return aspects[n % aspects.length]
+}
 </script>
 
 <style scoped>
 .market {
-  max-width: 1160px;
+  max-width: var(--cm-container);
   margin: 0 auto;
 }
 
@@ -286,31 +320,93 @@ async function handlePageChange(page) {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 28px;
 }
 
 .head-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: #303133;
+  font-size: var(--cm-text-2xl);
+  font-weight: 800;
+  color: var(--cm-text);
+  letter-spacing: -0.4px;
+  line-height: 1.2;
 }
 
 .head-sub {
-  margin-top: 6px;
-  font-size: 13px;
-  color: #909399;
+  margin-top: 8px;
+  font-size: var(--cm-text-sm);
+  color: var(--cm-text-3);
 }
 
-.cate-row {
+/* ---- 21st.dev 风横向滚动分类条 ---- */
+.cate-wrap {
+  position: relative;
+  margin-bottom: 24px;
+}
+
+.cate-scroller {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.cate-scroller::-webkit-scrollbar {
+  display: none;
 }
 
 .cate-chip {
+  flex: none;
+  scroll-snap-align: start;
   cursor: pointer;
   user-select: none;
+  padding: 8px 16px;
+  border-radius: var(--cm-radius-pill);
+  font-size: var(--cm-text-sm);
+  border: 1px solid var(--cm-border);
+  background: var(--cm-surface);
+  color: var(--cm-text-2);
+  transition: color var(--cm-duration) var(--cm-ease),
+    border-color var(--cm-duration) var(--cm-ease),
+    background var(--cm-duration) var(--cm-ease),
+    box-shadow var(--cm-duration) var(--cm-ease);
+  white-space: nowrap;
+}
+
+.cate-chip:hover {
+  border-color: var(--cm-brand);
+  color: var(--cm-brand);
+}
+
+.cate-chip.is-active {
+  background: var(--cm-brand);
+  border-color: var(--cm-brand);
+  color: #fff;
+  box-shadow: var(--cm-shadow-brand);
+}
+
+/* 两端渐隐，提示可横向滚动 */
+.cate-wrap::before,
+.cate-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cate-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--cm-bg), transparent);
+}
+
+.cate-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--cm-bg), transparent);
 }
 
 .state-block {
@@ -318,18 +414,86 @@ async function handlePageChange(page) {
 }
 
 .list-wrap {
-  min-height: 220px;
+  position: relative;
+  min-height: 240px;
 }
 
+/* ---- Pinterest 风瀑布流（CSS columns） ---- */
 .grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+  column-width: 240px;
+  column-gap: 20px;
+}
+
+.grid-item {
+  break-inside: avoid;
+  margin-bottom: 22px;
 }
 
 .pager-row {
-  margin-top: 20px;
+  margin-top: 24px;
   display: flex;
   justify-content: center;
+}
+
+/* ---- 骨架屏 ---- */
+.skeleton-grid {
+  column-width: 240px;
+  column-gap: 20px;
+}
+
+.sk-card {
+  break-inside: avoid;
+  margin-bottom: 22px;
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  overflow: hidden;
+}
+
+.sk-cover {
+  width: 100%;
+  background: var(--cm-surface-2);
+}
+
+.sk-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk-line {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--cm-surface-2) 25%,
+    #ededf0 37%,
+    var(--cm-surface-2) 63%
+  );
+  background-size: 400% 100%;
+  animation: cm-shimmer 1.4s ease infinite;
+}
+
+.sk-line.w-80 {
+  width: 80%;
+}
+
+.sk-line.w-40 {
+  width: 40%;
+  height: 16px;
+}
+
+.sk-line.w-90 {
+  width: 90%;
+}
+
+@keyframes cm-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
 }
 </style>

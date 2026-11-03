@@ -1,0 +1,188 @@
+/* ============================================================================
+ * 校园闲置交易平台 · 全局设计令牌（Design Tokens）
+ * ----------------------------------------------------------------------------
+ * 设计来源：Pinterest（暖红品牌色 + 瀑布流 + 留白）、21st.dev（现代卡片 /
+ *   横向滚动 / 状态交互）、reactbits（指针图片拖尾）。
+ * 目标：用一套可复用的 CSS 变量统一全站色彩、间距、圆角、阴影、字体与动效，
+ *   让各页面「好看且一致」，同时为后续页面提供规范。
+ *
+ * 命名前缀 --cm-（Campus Market），避免与 Element Plus 的 --el-* 冲突。
+ * 本文件只定义变量与极少量全局基线；不覆盖业务组件的局部样式。
+ * ========================================================================== */
+
+:root {
+  /* ---------- 品牌色（柔和玫红，降饱和更耐看；价格/主操作/logo 点缀） ---------- */
+  --cm-brand: #d4495e;          /* 主品牌色：比 #e11d48 更柔，高频使用不刺眼 */
+  --cm-brand-strong: #b83a4e;   /* hover / active */
+  --cm-brand-soft: #fbeaed;     /* 选中态底色 / 浅色填充 */
+  --cm-brand-ring: rgba(212, 73, 94, 0.26); /* 聚焦光环 */
+
+  /* ---------- 中性色（暖灰，airy） ---------- */
+  --cm-bg: #f7f7f8;             /* 页面背景，比旧 #f5f7fa 更通透干净 */
+  --cm-surface: #ffffff;        /* 卡片 / 浮层 */
+  --cm-surface-2: #f4f4f6;      /* 缩略图 / 骨架 / 次级填充 */
+  --cm-border: #ececef;         /* 发丝级描边 */
+  --cm-border-strong: #e0e0e4;
+  --cm-text: #23262f;           /* 主文字（比 #303133 更暖更沉） */
+  --cm-text-2: #5b6170;         /* 次级文字 */
+  --cm-text-3: #9aa0ac;         /* 辅助 / 说明 */
+
+  /* ---------- 语义色 ---------- */
+  --cm-success: #16a34a;
+  --cm-warning: #f59e0b;
+  --cm-danger: #dc2626;
+  --cm-info: #6b7280;
+
+  /* ---------- 间距尺度（4px 基准） ---------- */
+  --cm-space-1: 4px;
+  --cm-space-2: 8px;
+  --cm-space-3: 12px;
+  --cm-space-4: 16px;
+  --cm-space-5: 20px;
+  --cm-space-6: 24px;
+  --cm-space-8: 32px;
+  --cm-space-10: 40px;
+  --cm-space-12: 48px;
+
+  /* ---------- 圆角 ---------- */
+  --cm-radius-sm: 10px;
+  --cm-radius-md: 16px;
+  --cm-radius-lg: 18px;
+  --cm-radius-xl: 24px;
+  --cm-radius-pill: 999px;
+
+  /* ---------- 阴影（柔和、分层） ---------- */
+  --cm-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04), 0 1px 3px rgba(17, 24, 39, 0.06);
+  --cm-shadow-md: 0 4px 14px rgba(17, 24, 39, 0.06), 0 2px 4px rgba(17, 24, 39, 0.04);
+  --cm-shadow-lg: 0 16px 34px rgba(17, 24, 39, 0.10), 0 4px 10px rgba(17, 24, 39, 0.05);
+  --cm-shadow-brand: 0 10px 24px rgba(225, 29, 72, 0.18);
+
+  /* ---------- 字体 ---------- */
+  --cm-font: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", Arial, sans-serif;
+  --cm-text-xs: 12px;
+  --cm-text-sm: 13px;
+  --cm-text-base: 14px;
+  --cm-text-md: 15px;
+  --cm-text-lg: 18px;
+  --cm-text-xl: 22px;
+  --cm-text-2xl: 28px;
+
+  /* ---------- 动效 ---------- */
+  --cm-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --cm-duration: 0.22s;
+
+  /* ---------- 容器 ---------- */
+  --cm-container: 1240px;
+}
+
+/* ============================================================================
+ * Element Plus 主题覆盖（保持组件库可用，仅统一品牌色与圆角，降低割裂感）
+ * 仅覆盖少数变量，不重写组件样式，规避全局回归风险。
+ * ========================================================================== */
+:root {
+  --el-color-primary: #d4495e;
+  --el-color-primary-light-3: #e1808e;
+  --el-color-primary-light-5: #e9a4ae;
+  --el-color-primary-light-7: #f2c5cb;
+  --el-color-primary-light-8: #f6d3d7;
+  --el-color-primary-light-9: #fae4e6;
+  --el-color-primary-dark-2: #aa3a4b;
+
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 8px;
+  --el-border-radius-round: 999px;
+}
+
+/* ============================================================================
+ * Element Plus 控件精修（输入框 / 选择器 / 级联：统一圆角、品牌聚焦、下拉质感）
+ * 放在全局而非 scoped —— 下拉 popper 是 teleport 到 body 的，scoped 选不到。
+ * 目的：让「选择框」全站统一出彩，不再是一水儿的默认直角灰框。
+ * ========================================================================== */
+.el-input__wrapper,
+.el-select__wrapper {
+  background-color: var(--cm-surface) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 0 0 1px var(--cm-border) inset !important;
+  transition: box-shadow 0.18s var(--cm-ease), background-color 0.18s var(--cm-ease);
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--cm-border-strong) inset !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--cm-brand) inset, 0 0 0 3px var(--cm-brand-ring) !important;
+}
+
+/* 下拉浮层：圆角 + 柔和阴影 + 发丝描边，替代默认硬边框 */
+.el-popper.is-light {
+  border-radius: var(--cm-radius-md) !important;
+  border: 1px solid var(--cm-border) !important;
+  box-shadow: var(--cm-shadow-lg) !important;
+}
+
+.el-select-dropdown__item,
+.el-cascader-node {
+  border-radius: 8px;
+  margin: 2px 6px;
+  transition: background-color 0.15s var(--cm-ease), color 0.15s var(--cm-ease);
+}
+
+.el-select-dropdown__item.is-hovering,
+.el-select-dropdown__item:hover,
+.el-cascader-node:not(.is-disabled):hover {
+  background-color: var(--cm-brand-soft) !important;
+  color: var(--cm-brand-strong) !important;
+}
+
+.el-select-dropdown__item.is-selected {
+  color: var(--cm-brand) !important;
+  font-weight: 600;
+}
+
+.el-input-number .el-input__wrapper {
+  border-radius: 12px !important;
+}
+
+/* ---------- 全局基线（覆盖 App.vue 旧硬编码，统一氛围） ---------- */
+body {
+  font-family: var(--cm-font);
+  background-color: var(--cm-bg);
+  color: var(--cm-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 统一可访问的聚焦态：键盘 Tab 可见，鼠标点击不干扰 */
+:focus-visible {
+  outline: 2px solid var(--cm-brand-ring);
+  outline-offset: 2px;
+}
+
+/* 触屏 / 减弱动效偏好：全局收敛过渡，保障可访问性 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 通用工具类（按需使用，避免重复 magic number） ---------- */
+.cm-container {
+  max-width: var(--cm-container);
+  margin: 0 auto;
+}
+
+.cm-card {
+  background: var(--cm-surface);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  box-shadow: var(--cm-shadow-sm);
+}

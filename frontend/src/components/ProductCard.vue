@@ -1,6 +1,6 @@
 <template>
   <div class="product-card" :class="{ 'card-disabled': !clickable }" @click="goDetail">
-    <div class="cover-box">
+    <div class="cover-box" :style="{ aspectRatio: coverAspect }">
       <img
         v-if="product.coverImage"
         :src="product.coverImage"
@@ -10,6 +10,12 @@
         loading="lazy"
       />
       <div v-else class="cover cover-empty">
+        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="8.5" cy="9.5" r="1.6" />
+          <path d="M21 16l-5-5L7 20" />
+        </svg>
         <span>暂无图片</span>
       </div>
 
@@ -26,17 +32,13 @@
       <div class="title" :title="product.title">{{ product.title }}</div>
 
       <div class="price-row">
-        <span class="price">￥{{ formatAmount(product.price) }}</span>
+        <span class="price"><span class="yen">￥</span>{{ formatAmount(product.price) }}</span>
         <span v-if="hasOriginalPrice" class="original">￥{{ formatAmount(product.originalPrice) }}</span>
       </div>
 
       <div class="meta">
-        <el-tag v-if="product.categoryName" size="small" type="info" effect="plain">
-          {{ product.categoryName }}
-        </el-tag>
-        <el-tag v-if="product.conditionLabel" size="small" effect="plain">
-          {{ product.conditionLabel }}
-        </el-tag>
+        <span v-if="product.categoryName" class="chip">{{ product.categoryName }}</span>
+        <span v-if="product.conditionLabel" class="chip">{{ product.conditionLabel }}</span>
       </div>
 
       <div class="foot">
@@ -60,6 +62,9 @@
  *  - clickable：置灰 + 不跳详情。用于「我的收藏」里已下架/售出的商品 ——
  *    它们本来就不是公开商品，点进详情只会拿到 403，不如在卡片上直接说清楚；
  *  - unavailableReason：后端给的中文原因（如"该商品已售出"），盖在封面上。
+ *
+ * 【设计优化】新增 `varied`：瀑布流场景下按商品 id 派生封面比例，制造 Pinterest 式
+ *   高低错落的节奏；默认 false 保持原 4:3 统一比例，避免影响我的收藏 / 我的商品等网格页。
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -70,12 +75,22 @@ const props = defineProps({
   /** 是否可点击进入详情（默认 true，与 P5 行为一致） */
   clickable: { type: Boolean, default: true },
   /** 不可交易原因（后端 unavailableReason），非空时会盖在封面上 */
-  unavailableReason: { type: String, default: '' }
+  unavailableReason: { type: String, default: '' },
+  /** 瀑布流模式：按 id 派生封面比例，制造错落节奏（默认 false = 统一 4:3） */
+  varied: { type: Boolean, default: false }
 })
 
 const router = useRouter()
 
 const isTrading = computed(() => props.product.status === PRODUCT_STATUS.TRADING)
+
+/** 封面比例：varied 时按 id 在若干个竖向/方形比例间轮换，形成瀑布流节奏 */
+const ASPECTS = ['4 / 5', '3 / 4', '1 / 1', '5 / 6', '4 / 5']
+const coverAspect = computed(() => {
+  if (!props.varied) return '4 / 3'
+  const id = Number(props.product?.id) || 0
+  return ASPECTS[id % ASPECTS.length]
+})
 
 /** 原价要"比现价高"才有展示意义，否则划线价看着像 bug */
 const hasOriginalPrice = computed(() => {
@@ -98,28 +113,29 @@ function goDetail() {
 </script>
 
 <style scoped>
+/* 无描边阴影卡：静止时几乎隐形，hover 才浮起 —— 比「边框 + 阴影」更轻盈 */
 .product-card {
-  background: #fff;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  background: var(--cm-surface);
+  border-radius: var(--cm-radius-lg);
+  box-shadow: var(--cm-shadow-sm);
   overflow: hidden;
   cursor: pointer;
-  transition: box-shadow 0.2s, transform 0.2s;
+  transition: box-shadow var(--cm-duration) var(--cm-ease),
+    transform var(--cm-duration) var(--cm-ease);
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: auto;
 }
 
 .product-card:hover {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
-  transform: translateY(-2px);
+  box-shadow: var(--cm-shadow-lg);
+  transform: translateY(-4px);
 }
 
 .cover-box {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  background: #f5f7fa;
+  background: var(--cm-surface-2);
   overflow: hidden;
 }
 
@@ -128,20 +144,36 @@ function goDetail() {
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: transform 0.5s var(--cm-ease);
+}
+
+/* hover 时封面轻微放大，配合卡片上浮形成有质感的微交互 */
+.product-card:hover .cover {
+  transform: scale(1.04);
 }
 
 .cover-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #c0c4cc;
+  gap: 8px;
+  background: linear-gradient(135deg, var(--cm-surface-2), #ececf0);
+  color: var(--cm-text-3);
   font-size: 13px;
+}
+
+.empty-icon {
+  width: 34px;
+  height: 34px;
+  opacity: 0.45;
 }
 
 .corner {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
+  box-shadow: var(--cm-shadow-sm);
 }
 
 /* ---- P6：不可交易状态（「我的收藏」里已下架/售出的商品）---- */
@@ -151,7 +183,7 @@ function goDetail() {
 }
 
 .card-disabled:hover {
-  box-shadow: none;
+  box-shadow: var(--cm-shadow-sm);
   transform: none;
 }
 
@@ -168,25 +200,26 @@ function goDetail() {
   justify-content: center;
   padding: 0 12px;
   background: rgba(255, 255, 255, 0.72);
-  color: #606266;
+  color: var(--cm-text-2);
   font-size: 13px;
   text-align: center;
   line-height: 1.5;
 }
 
 .info {
-  padding: 10px 12px 12px;
+  padding: 13px 15px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   flex: 1;
 }
 
 .title {
   font-size: 14px;
-  color: #303133;
-  line-height: 1.4;
-  height: 40px;
+  font-weight: 600;
+  color: var(--cm-text);
+  line-height: 1.45;
+  min-height: 40px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -200,28 +233,49 @@ function goDetail() {
 }
 
 .price {
-  font-size: 18px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--cm-brand);
+  letter-spacing: -0.3px;
+  line-height: 1;
+}
+
+.price .yen {
+  font-size: 13px;
   font-weight: 600;
-  color: #f56c6c;
+  margin-right: 1px;
 }
 
 .original {
   font-size: 12px;
-  color: #a8abb2;
+  color: var(--cm-text-3);
   text-decoration: line-through;
 }
 
+/* 自绘轻量标签：比 el-tag 更轻，不抢价格的视觉焦点 */
 .meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
+.chip {
+  padding: 3px 10px;
+  border-radius: var(--cm-radius-pill);
+  background: var(--cm-surface-2);
+  color: var(--cm-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .foot {
   margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--cm-border);
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
-  color: #909399;
+  color: var(--cm-text-3);
 }
 </style>

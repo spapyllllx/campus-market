@@ -516,14 +516,14 @@ watch(() => route.params.id, load, { immediate: true })
 // 供页面标题使用（router.afterEach 只认 route.meta.title，这里补一层动态标题）
 watch(product, (val) => {
   if (val?.title) {
-    document.title = `${val.title} - 校园闲置交易平台`
+    document.title = `${val.title} - 换物局`
   }
 })
 </script>
 
 <style scoped>
 .detail-page {
-  max-width: 1100px;
+  max-width: var(--cm-container);
   margin: 0 auto;
 }
 
@@ -537,6 +537,12 @@ watch(product, (val) => {
 
 .state-card {
   padding: 24px 0;
+}
+
+/* el-card 默认 shadow=never（扁平），这里补圆角与轻投影，与全局卡片语言一致 */
+.main-card {
+  border-radius: var(--cm-radius-lg);
+  box-shadow: var(--cm-shadow-sm);
 }
 
 .main {
@@ -554,8 +560,8 @@ watch(product, (val) => {
 .stage {
   width: 100%;
   aspect-ratio: 4 / 3;
-  background: #f5f7fa;
-  border-radius: 8px;
+  background: var(--cm-surface-2);
+  border-radius: var(--cm-radius-md);
   overflow: hidden;
 }
 
@@ -591,7 +597,11 @@ watch(product, (val) => {
 }
 
 .thumb-active {
-  border-color: #409eff;
+  border-color: var(--cm-brand);
+}
+
+.thumb:hover {
+  border-color: var(--cm-brand);
 }
 
 .info {
@@ -603,7 +613,7 @@ watch(product, (val) => {
 .title {
   font-size: 20px;
   font-weight: 600;
-  color: #303133;
+  color: var(--cm-text);
   line-height: 1.4;
 }
 
@@ -616,7 +626,7 @@ watch(product, (val) => {
 .price {
   font-size: 26px;
   font-weight: 700;
-  color: #f56c6c;
+  color: var(--cm-brand);
 }
 
 .original {
@@ -641,9 +651,9 @@ watch(product, (val) => {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fafafa;
+  border: 1px solid var(--cm-border);
+  border-radius: var(--cm-radius-md);
+  background: var(--cm-surface-2);
 }
 
 .seller-main {
@@ -655,7 +665,7 @@ watch(product, (val) => {
 .seller-name {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--cm-text);
 }
 
 .seller-sub {
@@ -675,7 +685,7 @@ watch(product, (val) => {
 .credit-value {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--cm-text);
 }
 
 .credit-good {
@@ -710,14 +720,14 @@ watch(product, (val) => {
 .section-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--cm-text);
   margin-bottom: 10px;
 }
 
 .description {
   font-size: 14px;
   line-height: 1.8;
-  color: #606266;
+  color: var(--cm-text-2);
   white-space: pre-wrap;
   word-break: break-word;
 }

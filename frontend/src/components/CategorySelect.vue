@@ -27,7 +27,7 @@ const props = defineProps({
   placeholder: { type: String, default: '请选择商品分类' }
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'change'])
 
 const options = ref([])
 const loading = ref(false)
@@ -66,6 +66,8 @@ async function loadTree() {
 
 function handleChange(value) {
   emit('update:modelValue', value ?? null)
+  // 转发给父组件，便于「选完分类立即触发筛选」
+  emit('change', value ?? null)
 }
 
 onMounted(loadTree)

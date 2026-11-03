@@ -3,8 +3,16 @@ import { useUserStore } from '@/stores/user'
 
 const routes = [
   {
-    // P5：首页 = 商品广场（游客可直接浏览、搜索、筛选）
+    // 落地首页（P5+UI）：平台介绍 / hero / 精选好物 / 交易流程，游客可直接浏览。
+    // 真正的「商品广场」已迁到 /market，避免「一上来就是商品列表」缺乏引导。
     path: '/',
+    name: 'Landing',
+    component: () => import('@/views/Landing.vue'),
+    meta: { title: '换物局 · 校园闲置交易平台' }
+  },
+  {
+    // P5：商品广场（游客可直接浏览、搜索、筛选）。原首页，迁至独立路由。
+    path: '/market',
     name: 'ProductMarket',
     component: () => import('@/views/ProductMarket.vue'),
     meta: { title: '商品广场' }
@@ -102,27 +110,35 @@ const routes = [
     meta: { title: '商品详情' }
   },
   {
-    // P9：管理员商品审核工作台（待复核队列 + 人工通过/拒绝 + 审核历史）。
+    // P9/P15 管理后台：统一挂在 AdminLayout（深色侧边栏工作台）下，
+    // 与前台的顶部导航购物体验明确区分 —— 管理员登录后进入的是"另一个工作区"。
     // requiresAdmin 只是体验层守卫，真正的权限校验在后端（/admin/** 双层鉴权）
-    path: '/admin/audits',
-    name: 'AdminAuditManage',
-    component: () => import('@/views/admin/AuditManage.vue'),
-    meta: { title: '商品审核', requiresAuth: true, requiresAdmin: true }
-  },
-  {
-    // P15：管理员数据统计（数据概览 + 全平台统计，纯数字卡片）。
-    // 所有数字来自后端聚合 SQL（§8.13），前端零聚合、零静态数字。
-    // requiresAdmin 只是体验层守卫，真正的权限校验在后端（/admin/** 双层鉴权）
-    path: '/admin/stats',
-    name: 'AdminStats',
-    component: () => import('@/views/admin/AdminStats.vue'),
-    meta: { title: '数据统计', requiresAuth: true, requiresAdmin: true }
-  },
-  {
-    path: '/admin/categories',
-    name: 'AdminCategoryManage',
-    component: () => import('@/views/admin/CategoryManage.vue'),
-    meta: { title: '分类管理', requiresAuth: true, requiresAdmin: true }
+    path: '/admin',
+    component: () => import('@/views/admin/AdminLayout.vue'),
+    children: [
+      { path: '', redirect: '/admin/stats' },
+      {
+        // P15：管理员数据统计（数据概览 + 全平台统计，纯数字卡片）。
+        // 所有数字来自后端聚合 SQL（§8.13），前端零聚合、零静态数字。
+        path: 'stats',
+        name: 'AdminStats',
+        component: () => import('@/views/admin/AdminStats.vue'),
+        meta: { title: '数据统计', requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        // P9：管理员商品审核工作台（待复核队列 + 人工通过/拒绝 + 审核历史）。
+        path: 'audits',
+        name: 'AdminAuditManage',
+        component: () => import('@/views/admin/AuditManage.vue'),
+        meta: { title: '商品审核', requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        path: 'categories',
+        name: 'AdminCategoryManage',
+        component: () => import('@/views/admin/CategoryManage.vue'),
+        meta: { title: '分类管理', requiresAuth: true, requiresAdmin: true }
+      }
+    ]
   },
   {
     // P0 阶段的工程骨架自检页（测后端连通性）。P5 起首页让给商品广场，
@@ -178,7 +194,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = to.meta?.title ? `${to.meta.title} - 校园闲置交易平台` : '校园闲置交易平台'
+  document.title = to.meta?.title ? `${to.meta.title} - 换物局` : '换物局'
 })
 
 export default router
