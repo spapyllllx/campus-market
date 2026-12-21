@@ -4,8 +4,11 @@
 # 设计说明 / 踩坑规避：
 #   1. 顶层 name 写死为 campus-market-db  —— COMPOSE 缺省 project 名取自目录名，
 #      同目录若存在多套 compose 文件会共用 project，`down -v` 会误删其他项目的容器。
-#   2. 宿主机端口用 3308 而非 3306  —— 3306 已被本机 Windows 服务版 MySQL 8.0 占用，
-#      3307 已被其他项目容器占用。
+#   2. 宿主机端口不用 3306  —— 3306 已被本机 Windows 服务版 MySQL 8.0 占用，
+#      3307 已被其他项目容器占用；3308→13308→13481 三次迁移都是因为
+#      本机 Windows 动态保留端口段（Hyper-V/WinNAT）不断变化把旧端口圈了进去。
+#      排查命令：netsh interface ipv4 show excludedportrange protocol=tcp
+#      ⇒ 端口由 MYSQL_PORT 变量控制（默认 13481），换端口只改 docker/.env，不改本文件。
 #   3. 不挂载任何来自 Windows 的配置文件/初始化脚本 ——
 #      MySQL 官方镜像会忽略 world-writable 的配置文件；且 docker-entrypoint-initdb.d
 #      下的 .sh 从 Windows 挂载时权限恒为 0777，镜像会 fork 执行而非 source，
@@ -27,7 +30,7 @@ services:
     container_name: campus-market-mysql
     restart: unless-stopped
     ports:
-      - "${MYSQL_PORT:-13308}:3306"
+      - "${MYSQL_PORT:-13481}:3306"
     environment:
       MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?required (see docker/.env.example)}"
       MYSQL_DATABASE: "${MYSQL_DATABASE:-campus_market}"

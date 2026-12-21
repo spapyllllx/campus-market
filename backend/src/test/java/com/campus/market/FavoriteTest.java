@@ -202,7 +202,8 @@ class FavoriteTest {
     // ------------------------------------------------------------------ ③ 可收藏范围
 
     /**
-     * 启动指令参数 B / C：<b>只有公开状态（在售 / 交易中）且非本人</b>的商品可收藏。
+     * 启动指令参数 B / C：<b>只有公开状态（2026-11-18 起仅「在售」）且非本人</b>的商品可收藏；
+     * 交易中商品仅其进行中交易的买卖双方可收藏。
      *
      * <p>这条是"收藏不能成为绕开可见性的旁路"的落点：
      * 待审核 / 审核拒绝 / 人工复核中的商品，普通用户在公开市场里根本看不到，
@@ -234,12 +235,14 @@ class FavoriteTest {
             assertEquals(0, favoriteRows(userA, id), "被拒的收藏不得留下任何行：" + id);
         }
 
-        // 交易中的商品属于公开状态，可收藏
+        // 交易中的商品（2026-11-18 起不再公开）：非参与方不可收藏（409）；
+        // 参与方豁免的正向用例在 TradeFlowTest（买家对交易中商品可看详情/收藏）
         Long trading = createProductAsSeller(TAG + " 交易中的自行车", "200.00");
         prepareStatus(trading, "TRADING");
-        assertEquals(HttpStatus.OK, post("/products/" + trading + "/favorite", null, tokenA).getStatusCode(),
-                "交易中的商品属于公开状态，应可收藏");
-        assertEquals(HttpStatus.OK, delete("/products/" + trading + "/favorite", tokenA).getStatusCode());
+        ResponseEntity<Map> tradingFav = post("/products/" + trading + "/favorite", null, tokenA);
+        assertEquals(HttpStatus.CONFLICT, tradingFav.getStatusCode(),
+                "交易中商品对非参与方应不可收藏（409）");
+        assertEquals(0, favoriteRows(userA, trading), "被拒的收藏不得留下任何行");
 
         // 自己的商品不能收藏：B 收藏自己在售的商品 → 409
         Long bOwn = createProductAsSeller(TAG + " 卖家自己的台灯", "88.00");

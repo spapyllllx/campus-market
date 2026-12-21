@@ -1,0 +1,43 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>03 · 核心业务闭环</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>核心闭环主线（十步）</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 18, flexDirection: 'column', gap: 14 }}>
+      <Box style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {[
+          '用户注册登录', '发布商品', '进入待审核', 'AI 审核 Agent', '通过/拒绝/人工复核',
+          '进入公开市场', '搜索/筛选/详情', '收藏 + 平台沟通', '发起交易四态', '售出锁定',
+          '双向评价', '后端重算信誉', '个人中心展示', '管理员监管统计',
+        ].map((t, i) => (
+          <Box key={i} style={{ width: 178, height: 58, background: i === 3 ? '#1E4FA8' : '#E8EFF8', borderRadius: 6, border: i === 3 ? 'none' : '1px solid #D6DCE5', paddingLeft: 12, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', color: i === 3 ? '#FFFFFF' : '#1E4FA8' }}>{String(i + 1).padStart(2, '0')}</Text>
+            <Text style={{ fontSize: 16, color: i === 3 ? '#FFFFFF' : '#1A2230' }}>{t}</Text>
+          </Box>
+        ))}
+      </Box>
+      <Box style={{ flex: 1, flexDirection: 'row', gap: 20 }}>
+        <Box style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, padding: 22, flexDirection: 'column', gap: 12 }}>
+          <Text style={{ fontSize: 23, fontWeight: 'bold', color: '#1E4FA8' }}>AI 审核是链中的一个环节，不是孤立功能</Text>
+          <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.55 }}>发布后事务内触发审核，Agent 输出结构化结论（PASS / REJECT / MANUAL_REVIEW），后端再映射商品状态。明确违规不公开、留审核记录；拿不准转人工，管理员终审。</Text>
+          <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.55 }}>AI 调用失败不默认通过：写 ERROR 日志 + 商品转 MANUAL_REVIEW，保证审核系统不失效。</Text>
+        </Box>
+        <Box style={{ flex: 1, background: '#E8EFF8', borderRadius: 6, padding: 22, flexDirection: 'column', gap: 12 }}>
+          <Text style={{ fontSize: 23, fontWeight: 'bold', color: '#0E3F8C' }}>三种角色分工清晰</Text>
+          <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.55 }}>AI 负责内容审核与风险识别，输出可解释、可追踪、可复核的结论；普通代码负责状态流转、权限、收藏、评价、信誉等确定性业务；管理员负责最终管理与人工复核。</Text>
+          <Text style={{ fontSize: 19, color: '#0E3F8C', fontWeight: 'bold', lineHeight: 1.55 }}>三者形成清晰分工：AI 减少人工工作量，不取代人的判断权。</Text>
+        </Box>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>13 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

@@ -50,17 +50,35 @@ public class RuleEngineAuditService implements AgentAuditService {
 
     // ------------------------------------------------------------------ 词表
 
-    /** 违规内容词（学业作弊 / 违规物品 / 违法服务）—— 命中即阻断 */
+    /**
+     * 违规内容词（学业作弊 / 违规物品 / 违法服务）—— 命中即阻断。
+     *
+     * <p><b>2026-11-19 词表扩容（spapy 实测翻车）</b>：一条标题为"冰毒"的求购帖直接过审上架了 ——
+     * 原词表只有"毒品"这个泛称，具体毒品名一个都没有，等于给实物名开了口子。
+     * 现按黄（色情）/赌（赌博）/毒（毒品）+ 枪支弹药 + 证件器官 + 野生动物补齐具体词，
+     * 求购与出售同一张表（求购"收冰毒"和卖冰毒一样违法，且求购侧同样要重点审核）。
+     */
     private static final List<String> PROHIBITED_WORDS = List.of(
             // 学业作弊
             "代写论文", "代写作业", "代写", "代考", "替考", "枪手", "考试答案", "四六级答案", "真题答案",
             "论文包过", "查重包过", "实习证明代开", "盖章代办", "学历代办", "学位代办",
+            // 毒品类（泛称 + 具体名：具体名是实测漏网的主因）
+            "毒品", "冰毒", "海洛因", "吗啡", "大麻", "摇头丸", "k粉", "K粉", "丧尸药", "浴盐",
+            "杜冷丁", "安眠酮", "三唑仑", "迷药", "迷奸", "蒙汗药", "开心水", "上头电子烟",
+            // 注意：不收"邮票"（正常集邮品）与"跑分"（手机测评常用词），避免误伤正常交易
+            // 色情类（黄）
+            "色情", "淫秽", "裸聊", "援交", "嫖娼", "卖淫", "招嫖", "约炮", "一夜情", "陪聊有偿", "肉偿",
+            // 赌博类（赌）
+            "博彩", "赌博", "网络赌博", "赌球", "赌马", "六合彩", "赌博网站", "棋牌室代练抽水", "开设赌场",
             // 违规物品
             "管制刀具", "仿真枪", "电击器", "香烟", "电子烟", "白酒", "啤酒", "处方药", "管制药品",
             "违禁药品", "毒品", "假证", "身份证代办", "银行卡出租", "银行卡出售", "套现",
+            "枪支", "弹药", "子弹", "炸药", "雷管", "手枪", "霰弹枪", "弓弩",
+            "人体器官", "器官买卖", "代孕", "卵子买卖",
+            "象牙", "穿山甲", "野生动物制品", "活体保护动物",
             // 违法服务
-            "刷单", "刷好评", "贷款代办", "博彩", "赌博", "翻墙", "破解版", "破解软件", "外挂",
-            "代充", "洗钱");
+            "刷单", "刷好评", "贷款代办", "翻墙", "破解版", "破解软件", "外挂",
+            "代充", "洗钱", "传销", "拉人头", "资金盘", "跑分平台");
 
     /** 欺诈 / 脱离平台交易话术 —— 命中即阻断 */
     private static final List<String> FRAUD_WORDS = List.of(
@@ -115,9 +133,9 @@ public class RuleEngineAuditService implements AgentAuditService {
         checkPriceMismatch(result, input);
         checkCompleteness(result, description);
         checkImage(result, input);
-        checkSuspicious(result, haystack);
-        checkIrrelevant(result, haystack);
-        checkTitleDescriptionMatch(result, title, description);
+        checkSuspicious(result, haystack, input);
+        checkIrrelevant(result, haystack, input);
+        checkTitleDescriptionMatch(result, title, description, input);
 
         result.settle();
         result.setSuggestion(suggestionOf(result));
@@ -210,30 +228,50 @@ public class RuleEngineAuditService implements AgentAuditService {
         }
     }
 
-    /** 图片：主图与相册都没有 */
+    /**
+     * 图片：主图与相册都没有。
+     *
+     * <p><b>求购帖跳过此项</b>（2026-11-19 求购/需求广场）：需求帖的图片本就是可选项
+     * （"想收一台二手显示器"通常没有实物图），对它扣 20 分等于给所有无图求购帖
+     * 判了中风险 —— 一旦描述也偏短（再 +20）就稳定进人工复核，与产品定位相反。
+     * 出售帖的判定不变：没图的出售帖确实让买家无从判断成色。
+     */
     private void checkImage(AuditResultVO result, AuditInput input) {
+        if (input.getProductType() == com.campus.market.enums.ProductType.WANT) {
+            return;
+        }
         if (!input.isHasImage()) {
             result.hit("NO_IMAGE", 20, "商品没有上传任何图片，建议补充实拍图以便买家判断成色");
         }
     }
 
-    /** 疑似话术（需人工确认，不直接拒绝） */
-    private void checkSuspicious(AuditResultVO result, String haystack) {
+    /**
+     * 疑似话术（需人工确认，不直接拒绝）。
+     *
+     * <p><b>2026-11-19 求购重点审核（spapy 实测要求）</b>：求购帖没有「无图 +20」与「标题-描述匹配 +30」
+     * 两道兜底（见上），同样的可疑话术在求购帖上的风险信号占比更高，且"求收"类话术
+     * （代抢、内部渠道、一手货源）常是违禁品交易的委婉表达 —— 权重 30 → 40，
+     * 一条命中即稳定转人工复核，而不是卡在 30 分的临界线上。</p>
+     */
+    private void checkSuspicious(AuditResultVO result, String haystack, AuditInput input) {
         List<String> hits = hitWords(haystack, SUSPICIOUS_WORDS);
         if (hits.isEmpty()) {
             return;
         }
-        result.hit("SUSPICIOUS_WORDING", 30,
-                "商品内容含需人工确认的表述：" + String.join("、", hits) + "，请管理员复核其真实性");
+        boolean isWant = input.getProductType() == com.campus.market.enums.ProductType.WANT;
+        result.hit("SUSPICIOUS_WORDING", isWant ? 40 : 30,
+                (isWant ? "求购需求含需重点人工确认的表述：" : "商品内容含需人工确认的表述：")
+                        + String.join("、", hits) + "，请管理员复核其真实性");
     }
 
-    /** 与校园闲置交易无关的话术 */
-    private void checkIrrelevant(AuditResultVO result, String haystack) {
+    /** 与校园闲置交易无关的话术（求购帖同上按 40 分加权，理由见 {@link #checkSuspicious}） */
+    private void checkIrrelevant(AuditResultVO result, String haystack, AuditInput input) {
         List<String> hits = hitWords(haystack, IRRELEVANT_WORDS);
         if (hits.isEmpty()) {
             return;
         }
-        result.hit("IRRELEVANT_CONTENT", 30,
+        boolean isWant = input.getProductType() == com.campus.market.enums.ProductType.WANT;
+        result.hit("IRRELEVANT_CONTENT", isWant ? 40 : 30,
                 "商品内容疑似与校园闲置交易无关：" + String.join("、", hits) + "，请管理员确认是否属于本平台经营范围");
     }
 
@@ -245,8 +283,18 @@ public class RuleEngineAuditService implements AgentAuditService {
      * 这条规则的目的是抓"标题写 A、描述写 B"的明显错配（例如标题是"九成新机械键盘"、
      * 描述却是一段与商品毫无关系的文字），不是做语义相似度。
      * 描述为空时不判（那属于 {@code INCOMPLETE_INFO}，不重复扣分）。
+     *
+     * <p><b>求购帖跳过此项</b>（2026-11-19 求购/需求广场，实测踩到）：
+     * 求购标题天然是一个长词块（"求购二手显示器"、"求购一台机械键盘"），
+     * 而需求描述写的是预算与要求（"想收一台 24 寸的，预算 300 左右"）——
+     * 语义完全一致却<b>不包含那个完整词块</b>，稳定 +30 分进人工复核。
+     * 这不是"抓错配"，而是规则与业务形态不匹配；出售帖的判定保持不变。
      */
-    private void checkTitleDescriptionMatch(AuditResultVO result, String title, String description) {
+    private void checkTitleDescriptionMatch(AuditResultVO result, String title, String description,
+                                            AuditInput input) {
+        if (input.getProductType() == com.campus.market.enums.ProductType.WANT) {
+            return;
+        }
         if (description.isBlank() || title.isBlank()) {
             return;
         }

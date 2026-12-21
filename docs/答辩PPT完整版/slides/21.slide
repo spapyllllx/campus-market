@@ -1,0 +1,37 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>04 · 创新组 6 / 6</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>工程质量与体验：约定要变成机制</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 18, flexDirection: 'column', gap: 12 }}>
+      {[
+        { n: '21', t: '约束探针', d: '_probe_constraints.sql 故意触发全部唯一键/CHECK/外键，事务回滚不留数据——直接验证约束真的生效，不靠读 SQL 猜。', code: '探针脚本' },
+        { n: '22', t: '测试金字塔全部可复跑', d: '98 后端测试 + 47 HTTP 冒烟 + 19 步 E2E + 12 截图，命令写在文档里，任何人 clone 都能复跑。', code: '98/47/19' },
+        { n: '23', t: '区分装置缺陷与应用缺陷', d: 'E2E 卡住时逐层定位，确认是测试装置漏了「卖家开始」，应用零改动；不为绿灯去放宽状态机。', code: '+6/−4 行' },
+        { n: '24', t: '设计令牌', d: '67 个 --cm-* 令牌覆盖品牌色/间距/圆角/阴影，在 Element Plus 之后引入——「新页面不割裂」有可执行依据。', code: '67 tokens' },
+        { n: '25', t: '信息架构重排', d: '落地首页前置讲清平台定位，商品广场迁 /market，管理后台独立 /admin/* 深色工作区——演示路径也是产品设计。', code: 'Landing + /admin' },
+      ].map(it => (
+        <Box key={it.n} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 18, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingLeft: 20, paddingRight: 20 }}>
+          <Box style={{ width: 46, height: 46, background: '#1E4FA8', borderRadius: 6, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#FFFFFF' }}>{it.n}</Text>
+          </Box>
+          <Box style={{ width: 230 }}>
+            <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+          </Box>
+          <Text style={{ flex: 1, fontSize: 16, color: '#4A5568', lineHeight: 1.4 }}>{it.d}</Text>
+          <Text style={{ fontSize: 14, color: '#1E4FA8', background: '#E8EFF8', borderRadius: 4, paddingLeft: 10, paddingRight: 10, paddingTop: 5, paddingBottom: 5 }}>{it.code}</Text>
+        </Box>
+      ))}
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>21 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

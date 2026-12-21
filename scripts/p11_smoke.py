@@ -16,9 +16,9 @@ P11 交易申请与状态流转 —— 联调冒烟脚本（scripts/p11_smoke.py
 - 测试数据统一 p11smoke 前缀（P11 约定），商品标题 P11SMK 前缀；
 - 清理走 docker exec mysql（与 p10_smoke 一致），依赖 source scripts/dev-env.sh 注入的 DB_PASSWORD；
 - 不依赖任何 AI / 外部服务，后端走默认 rule-engine 即可；商品状态用 SQL 显式置位以隔离审核链路；
-- 覆盖 P11 启动指令 §八点名的验收：发起落 PENDING、非在售 409、已有 active 409、非参与者 403、
-  非法流转 409、accept→ACCEPTED(商品 TRADING)、start→TRADING、complete→COMPLETED(商品 SOLD)、
-  cancel→CANCELLED（含交易中取消后商品回到 ON_SALE）、会话前置校验。
+- 覆盖 P11 启动指令 §八点名的验收：发起落 PENDING（商品保持公开，他人发起 409）、非在售 409、已有 active 409、
+  非参与者 403、非法流转 409、accept→TRADING（商品同事务 TRADING，确认即占用）、complete→COMPLETED(商品 SOLD)、
+  cancel→CANCELLED（含交易中取消后商品回到 ON_SALE）、会话前置校验、TRADING 商品路人/游客详情 404。
 """
 import json
 import os
@@ -183,7 +183,7 @@ def main():
     product_ids = []
 
     # ---------------- ① 发起交易 ----------------
-    print("\n---- ① POST /trades：发起交易（落 PENDING，不改商品状态）----")
+    print("\n---- ① POST /trades：发起交易（落 PENDING，商品保持公开，确认即占用）----")
     prod = publish_on_sale(f"{tag} 交易用显示器", 150)
     product_ids.append(prod)
     prod_status = sql_scalar(f"SELECT status FROM product WHERE id={prod};")
@@ -207,7 +207,9 @@ def main():
           "买家此时不能确认、但可取消（可操作态由后端给）")
     check(sql_scalar(f"SELECT status FROM trade WHERE id={trade_id};") == "PENDING", "trade 行落 PENDING")
     check(sql_scalar(f"SELECT status FROM product WHERE id={prod};") == "ON_SALE",
-          "发起交易不改商品状态（商品仍 ON_SALE）")
+          "确认即占用（2026-11-18 迭代十一）：发起不改商品状态，PENDING 阶段商品保持公开")
+    call("GET", f"/products/{prod}", token=third_token, expect_http=200)
+    check(True, "PENDING 阶段商品仍公开：路人详情 200")
     check(sql_int(f"SELECT COUNT(*) FROM trade WHERE product_id={prod};") == 1, "该商品只有 1 笔交易")
 
     # 交易编号长度
@@ -227,6 +229,11 @@ def main():
     # 已有 active 交易 → 409
     call("POST", "/trades", {"conversationId": conv, "productId": prod}, token=buyer_token, expect_http=409)
     check(sql_int(f"SELECT COUNT(*) FROM trade WHERE product_id={prod};") == 1, "重复发起不新增交易行")
+
+    # 迭代十一场景：PENDING 商品仍公开 → 第三方可开会话，但再发起交易被 409 拦下
+    third_conv = start_conv(prod, third_token)
+    check(bool(third_conv), "PENDING 商品仍公开：第三方可发起会话")
+    call("POST", "/trades", {"conversationId": third_conv, "productId": prod}, token=third_token, expect_http=409)
 
     # 商品非在售 → 409（先建会话，再改状态）
     off = publish_on_sale(f"{tag} 会被下架的商品", 30)
@@ -249,22 +256,25 @@ def main():
     call("POST", f"/trades/99999999/accept", None, token=seller_token, expect_http=410)
 
     _, body = call("POST", f"/trades/{trade_id}/accept", None, token=seller_token, expect_http=200)
-    check((body or {}).get("data", {}).get("status") == "ACCEPTED", "卖家确认后交易为 ACCEPTED")
-    check(sql_scalar(f"SELECT status FROM trade WHERE id={trade_id};") == "ACCEPTED", "库中交易状态 ACCEPTED")
+    check((body or {}).get("data", {}).get("status") == "TRADING", "卖家确认后交易直接为 TRADING（2026-11-18 简化）")
+    check(sql_scalar(f"SELECT status FROM trade WHERE id={trade_id};") == "TRADING", "库中交易状态 TRADING")
     check(sql_scalar(f"SELECT status FROM product WHERE id={prod};") == "TRADING",
-          "确认后商品同事务置为「交易中」（ON_SALE → TRADING）")
+          "确认后商品同事务置为「交易中」（确认即占用：ON_SALE → TRADING）")
+    # 迭代十一：TRADING 商品对非参与方统一 404（隐私 by 404，不暴露存在性）
+    call("GET", f"/products/{prod}", token=third_token, expect_http=404)
+    call("GET", f"/products/{prod}", token=None, expect_http=404)
     check(sql_scalar(f"SELECT accept_time IS NOT NULL FROM trade WHERE id={trade_id};") == "1",
           "accept_time 已落库")
     call("POST", f"/trades/{trade_id}/accept", None, token=seller_token, expect_http=409)
     # 商品已不在售 → 不得再发起
     call("POST", "/trades", {"conversationId": conv, "productId": prod}, token=buyer_token, expect_http=409)
 
-    call("POST", f"/trades/{trade_id}/start", None, token=buyer_token, expect_http=403)
-    _, body = call("POST", f"/trades/{trade_id}/start", None, token=seller_token, expect_http=200)
-    check((body or {}).get("data", {}).get("status") == "TRADING", "卖家 start 后交易为 TRADING")
+    # 2026-11-18 状态机简化：start 接口已删除（确认即交易中），此处不再有 start 步骤
 
+    # 2026-11-18 迭代十：完成前置 = 买家模拟支付
+    call("POST", f"/trades/{trade_id}/pay", {"payMethod": "WECHAT"}, token=buyer_token, expect_http=200)
     _, body = call("POST", f"/trades/{trade_id}/complete", None, token=buyer_token, expect_http=200)
-    check((body or {}).get("data", {}).get("status") == "COMPLETED", "任一方 complete 后交易为 COMPLETED")
+    check((body or {}).get("data", {}).get("status") == "COMPLETED", "买家确认收货后交易为 COMPLETED（2026-11-18 起仅买家可完成）")
     check(sql_scalar(f"SELECT status FROM trade WHERE id={trade_id};") == "COMPLETED", "库中交易状态 COMPLETED")
     check(sql_scalar(f"SELECT status FROM product WHERE id={prod};") == "SOLD",
           "完成交易同事务把商品置为「已售出」")
@@ -300,7 +310,7 @@ def main():
     check(t3 != t2, "取消后允许重新发起（是一笔新交易）")
     call("POST", f"/trades/{t3}/accept", None, token=seller_token, expect_http=200)
     check(sql_scalar(f"SELECT status FROM product WHERE id={p2};") == "TRADING", "确认后商品为交易中")
-    call("POST", f"/trades/{t3}/start", None, token=seller_token, expect_http=200)
+    check(sql_scalar(f"SELECT status FROM trade WHERE id={t3};") == "TRADING", "确认后交易直接为交易中")
     call("POST", f"/trades/{t3}/cancel", None, token=seller_token, expect_http=200)
     check(sql_scalar(f"SELECT status FROM trade WHERE id={t3};") == "CANCELLED", "交易中取消后交易为 CANCELLED")
     check(sql_scalar(f"SELECT status FROM product WHERE id={p2};") == "ON_SALE",

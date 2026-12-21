@@ -34,7 +34,12 @@
 
             <el-dropdown trigger="click" class="user-menu">
               <div class="user-chip">
-                <span class="user-avatar">{{ initial }}</span>
+                <span class="user-avatar-wrap">
+                  <img v-if="store.userInfo?.avatar" :src="store.userInfo.avatar" class="user-avatar-img" alt="头像" />
+                  <span v-else class="user-avatar">{{ initial }}</span>
+                  <!-- 2026-11-18 迭代九：未读消息红点（>0 显示，99+ 封顶） -->
+                  <span v-if="unreadCount > 0" class="unread-dot">{{ unreadLabel }}</span>
+                </span>
                 <span class="user-name">{{ store.nickname }}</span>
                 <span class="user-caret">▾</span>
               </div>
@@ -42,8 +47,14 @@
                 <el-dropdown-menu>
                   <el-dropdown-item @click="go('/profile')">个人中心</el-dropdown-item>
                   <el-dropdown-item @click="go('/products/my')">我的商品</el-dropdown-item>
+                  <el-dropdown-item @click="go('/want-matches')">求购推荐</el-dropdown-item>
                   <el-dropdown-item @click="go('/favorites')">我的收藏</el-dropdown-item>
-                  <el-dropdown-item @click="go('/conversations')">我的消息</el-dropdown-item>
+                  <el-dropdown-item @click="go('/conversations')">
+                    <span class="msg-item">
+                      我的消息
+                      <span v-if="unreadCount > 0" class="unread-dot menu-dot">{{ unreadLabel }}</span>
+                    </span>
+                  </el-dropdown-item>
                   <el-dropdown-item @click="go('/trades')">我的交易</el-dropdown-item>
                   <el-dropdown-item @click="go('/reviews')">我的评价</el-dropdown-item>
                   <el-dropdown-item v-if="store.isAdmin" divided @click="go('/admin/stats')">
@@ -65,14 +76,18 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { useMessageStore } from '@/stores/message'
 import StackingNavbar from '@/components/StackingNavbar.vue'
 import BrandLogo from '@/components/BrandLogo.vue'
+import { getCredit } from '@/api/credit'
+import { listOffShelfAlerts } from '@/api/trade'
 
 const store = useUserStore()
+const messageStore = useMessageStore()
 const router = useRouter()
 const route = useRoute()
 
@@ -90,6 +105,134 @@ const isLanding = computed(() => route.path === '/')
 /** 头像首字 */
 const initial = computed(() => (store.nickname || '我').slice(0, 1))
 
+/**
+ * 2026-11-18 迭代九：未读消息红点 —— 登录后拉取，30s 轮询 + 路由切换时刷新。
+ * 迭代十一补首页入口时把计数抽到 {@link useMessageStore}：**全站只有这里轮询**，
+ * 顶部头像徽标 / 下拉「我的消息」/ 首页 hero 按钮都读同一份数字，不会各自漂移。
+ */
+const unreadCount = computed(() => messageStore.unreadCount)
+const unreadLabel = computed(() => messageStore.unreadLabel)
+let unreadTimer = null
+
+async function refreshUnread() {
+  if (!store.isLogin) {
+    messageStore.reset()
+    return
+  }
+  await messageStore.refresh()
+  // 迭代十五：下架提醒与未读红点共用一次轮询节拍（全站只在 App.vue 轮询，见上注释）
+  checkOffShelfAlerts()
+}
+
+function startUnreadPolling() {
+  stopUnreadPolling()
+  refreshUnread()
+  unreadTimer = setInterval(refreshUnread, 30_000)
+}
+
+function stopUnreadPolling() {
+  if (unreadTimer) {
+    clearInterval(unreadTimer)
+    unreadTimer = null
+  }
+}
+
+onMounted(startUnreadPolling)
+onBeforeUnmount(() => {
+  stopUnreadPolling()
+  window.removeEventListener('scroll', onScroll)
+})
+
+// 登录态变化（登录/退出）与路由切换（进聊天页已读后）都刷新一次
+watch(() => store.isLogin, (login) => {
+  if (login) startUnreadPolling()
+  else {
+    stopUnreadPolling()
+    messageStore.reset()
+    // 退出后清除"低信誉弹窗已提示"标记，下次登录（可能是另一个账号）重新检测
+    sessionStorage.removeItem(CREDIT_LOW_WARN_KEY)
+  }
+})
+watch(() => route.path, () => {
+  if (store.isLogin) refreshUnread()
+})
+
+// ---------------- 2026-11-20 迭代十五：交易商品下架提醒弹窗 ----------------
+// 后端 GET /trades/off-shelf-alerts（契约 §8.10.11）：我参与中（待确认/交易中）
+// 但商品已被下架的交易 —— 后端按"当前状态对账"返回，不埋事件，卖家自主下架 /
+// 管理员违规下架 / 举报成立三条下架路径自动全覆盖。
+// 去重：以 tradeId 记 localStorage「已提醒」，同一笔交易只弹一次；
+// 交易取消 / 完成后后端不再返回，弹窗自然收敛。提醒失败静默，不打扰主流程。
+const OFFSHELF_SEEN_KEY = 'campus_offshelf_alert_seen'
+const OFFSHELF_SEEN_MAX = 100
+
+function loadSeenOffShelf() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(OFFSHELF_SEEN_KEY) || '[]'))
+  } catch {
+    return new Set()
+  }
+}
+
+async function checkOffShelfAlerts() {
+  if (!store.isLogin) return
+  try {
+    const alerts = await listOffShelfAlerts()
+    if (!Array.isArray(alerts) || alerts.length === 0) return
+    const seen = loadSeenOffShelf()
+    const fresh = alerts.filter((a) => !seen.has(String(a.id)))
+    if (fresh.length === 0) return
+    fresh.forEach((a) => seen.add(String(a.id)))
+    // 只留最近 100 条，防止 localStorage 无限膨胀
+    localStorage.setItem(OFFSHELF_SEEN_KEY, JSON.stringify([...seen].slice(-OFFSHELF_SEEN_MAX)))
+    fresh.forEach((a) => {
+      ElNotification({
+        title: '交易商品已下架',
+        message:
+          `您以「${a.myRoleLabel}」身份参与的交易《${a.productTitle}》（${a.tradeStatusLabel}）` +
+          '的商品已被下架。请尽快与对方沟通：可协商取消交易，或到「我的交易」申报违约处理。',
+        type: 'warning',
+        duration: 0
+      })
+    })
+  } catch {
+    // 拉取失败静默跳过：提醒是增强体验，真正的一致性由后端状态机保证
+  }
+}
+
+// ---------------- 2026-11-18 违约 L1：信誉分低于 40 弹窗提醒 ----------------
+// 后端已在 POST /trades、POST /trades/{id}/accept 拦截低分用户（campus.credit.trade-min-score，
+// 默认 40，前端不可改）；这里只做**提醒**：登录/刷新后拉一次当前用户信誉分，
+// 低于 40 弹窗告知"低于 40 分不能进行交易"。每个浏览器会话只弹一次，避免打扰。
+// 阈值 40 与后端默认值保持一致；管理员不弹（后台账号不做 C 端交易）。
+const CREDIT_LOW_THRESHOLD = 40
+const CREDIT_LOW_WARN_KEY = 'campus_credit_low_warned'
+
+async function checkCreditLow() {
+  if (!store.isLogin || store.isAdmin) return
+  if (sessionStorage.getItem(CREDIT_LOW_WARN_KEY)) return
+  if (!store.userInfo?.id) return
+  try {
+    const credit = await getCredit(store.userInfo.id)
+    const score = Number(credit?.creditScore)
+    if (!Number.isFinite(score) || score >= CREDIT_LOW_THRESHOLD) return
+    sessionStorage.setItem(CREDIT_LOW_WARN_KEY, '1')
+    ElMessageBox.alert(
+      `您的信誉分为 ${score} 分，已低于 ${CREDIT_LOW_THRESHOLD} 分 —— 低于 ${CREDIT_LOW_THRESHOLD} 分不能进行交易`
+        + '（无法发起或接受订单）。请通过完成交易、获得对方好评来提升信誉分（5星 +2 / 4星 +1）。',
+      '信誉分不足提醒',
+      { confirmButtonText: '我知道了', type: 'warning' }
+    ).catch(() => {})
+  } catch {
+    // 信誉明细拉取失败静默跳过，不打扰主流程（真正拦截由后端保证）
+  }
+}
+
+// 登录（store.login 写入 userInfo）与刷新页面恢复登录态（restore 换回 userInfo）都会触发
+watch(() => store.userInfo, (u) => {
+  if (u) checkCreditLow()
+})
+
 /** 堆叠导航项：未登录只给公开入口，登录后追加个人中心 */
 const navItems = computed(() => {
   const list = [
@@ -97,7 +240,10 @@ const navItems = computed(() => {
     { label: '商品广场', to: '/market' },
     { label: '发布闲置', to: '/publish' }
   ]
-  if (store.isLogin) list.push({ label: '个人中心', to: '/profile' })
+  if (store.isLogin) {
+    list.push({ label: '求购推荐', to: '/want-matches' })
+    list.push({ label: '个人中心', to: '/profile' })
+  }
   return list
 })
 
@@ -110,7 +256,6 @@ onMounted(() => {
   onScroll()
   window.addEventListener('scroll', onScroll, { passive: true })
 })
-onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 
 const handleLogout = async () => {
   try {
@@ -278,6 +423,50 @@ body {
   font-weight: 700;
   font-size: 14px;
   flex: none;
+}
+
+/* 2026-11-18 迭代九：导航头像（有上传头像时显示图片）与未读红点 */
+.user-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.user-avatar-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.unread-dot {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+}
+
+.msg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unread-dot.menu-dot {
+  position: static;
+  border: none;
 }
 
 .user-name {

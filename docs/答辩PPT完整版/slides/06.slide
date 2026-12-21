@@ -1,0 +1,41 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>01 · 问题与定位</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>一句话定位</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 30, flexDirection: 'column', gap: 24 }}>
+      {/* 核心金句条 */}
+      <Box style={{ height: 150, background: '#1E4FA8', borderRadius: 8, paddingLeft: 40, paddingRight: 40, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#FFFFFF', textAlign: 'center', lineHeight: 1.5 }}>
+          不是二手商城，而是带 AI 智能审核、交易闭环与信用反馈机制的校园治理型平台
+        </Text>
+      </Box>
+      {/* 三个支撑点 */}
+      <Box style={{ flex: 1, flexDirection: 'row', gap: 20 }}>
+        {[
+          { icon: 'shield', t: '发布 + 智能审核', d: '商品不审核不能上市。发布即进入待审核，AI 审核 Agent 判定 PASS / REJECT / MANUAL_REVIEW。', c: '#1E4FA8' },
+          { icon: 'sync', t: '交易 + 状态闭环', d: '交易不确认完成不能评价。四态流转 + 行锁 + 同事务，商品与交易状态强一致。', c: '#3D7BD9' },
+          { icon: 'star', t: '评价 + 信用反馈', d: '评价不落库信誉分就不会动。双向评价后由后端统一重算，前端无写接口。', c: '#0E3F8C' },
+        ].map(it => (
+          <Box key={it.t} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, padding: 24, flexDirection: 'column', gap: 14 }}>
+            <Box style={{ width: 56, height: 56, background: it.c, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}>
+              <FAIcon name={it.icon} style={{ fill: '#FFFFFF', width: 30, height: 30 }} />
+            </Box>
+            <Text style={{ fontSize: 23, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+            <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.55 }}>{it.d}</Text>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>06 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

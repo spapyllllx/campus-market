@@ -150,14 +150,13 @@ def main():
 
     def to_completed(tid):
         act(tid, "accept", s_token)
-        act(tid, "start", s_token)
         act(tid, "complete", b_token)
 
     # T1 双方未评；T2 买家已评；T3 双方已评；T4 进行中
     t1 = create_trade(p1); to_completed(t1["id"])
     t2 = create_trade(p2); to_completed(t2["id"])
     t3 = create_trade(p3); to_completed(t3["id"])
-    t4 = create_trade(p4); act(t4["id"], "accept", s_token); act(t4["id"], "start", s_token)
+    t4 = create_trade(p4); act(t4["id"], "accept", s_token)   # 确认即交易中（2026-11-18 简化）
 
     # 预评（走真实接口，reviewee 由后端推导）
     call("POST", "/reviews", {"tradeId": t2["id"], "rating": 5, "content": tag + " 预评-买家"}, token=b_token)

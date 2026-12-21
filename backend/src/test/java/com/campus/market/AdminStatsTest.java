@@ -143,6 +143,17 @@ class AdminStatsTest {
                 longOf(vo.get("productPendingReview")), "productPendingReview = 库实况");
         assertEquals(sqlCount("SELECT COUNT(*) FROM product WHERE deleted = 0 AND status = 'MANUAL_REVIEW'"),
                 longOf(vo.get("productManualReview")), "productManualReview = 库实况（按商品状态口径）");
+        // 2026-11-19（spapy 要求）：出售 / 求购分口径 —— 同样对着库实况断言
+        assertEquals(sqlCount("SELECT COUNT(*) FROM product WHERE deleted = 0 AND product_type = 'SALE'"),
+                longOf(vo.get("saleProductTotal")), "saleProductTotal = 库实况");
+        assertEquals(sqlCount("SELECT COUNT(*) FROM product WHERE deleted = 0 AND product_type = 'WANT'"),
+                longOf(vo.get("wantProductTotal")), "wantProductTotal = 库实况");
+        assertEquals(sqlCount("SELECT COUNT(*) FROM product WHERE deleted = 0 "
+                        + "AND product_type = 'SALE' AND status = 'ON_SALE'"),
+                longOf(vo.get("saleOnSale")), "saleOnSale = 库实况");
+        assertEquals(sqlCount("SELECT COUNT(*) FROM product WHERE deleted = 0 "
+                        + "AND product_type = 'WANT' AND status = 'ON_SALE'"),
+                longOf(vo.get("wantOnSale")), "wantOnSale = 库实况");
         assertEquals(sqlCount("SELECT COUNT(*) FROM trade"),
                 longOf(vo.get("tradeTotal")), "tradeTotal = 库实况");
         assertEquals(sqlCount("SELECT COUNT(*) FROM trade WHERE status = 'COMPLETED'"),
@@ -282,6 +293,86 @@ class AdminStatsTest {
         }
     }
 
+    // ------------------------------------------------------------------ ③ 商品管理：列表过滤 + 违规下架（2026-11-19 新增板块）
+
+    /**
+     * 管理员商品管理（spapy 截图反馈的板块缺口）：已上架的问题商品此前在后台无处置入口。
+     */
+    @Test
+    @Order(3)
+    void adminProductListAndOffShelf() {
+        // 普通用户访问后台商品接口 → 403（双层鉴权的第二层）
+        assertEquals(403, code(get("/admin/products?pageNum=1&pageSize=10", tokenA)),
+                "普通用户访问后台商品列表应 403");
+
+        // 造一条在售求购帖 + 一条在售出售帖
+        Long wantId = publishWithType(tokenA, TAG + " 管理用求购台灯", TAG + " 想收一盏台灯，预算随意", "WANT");
+        assertEquals("ON_SALE", statusOf(wantId), "求购帖应过审在售");
+        Long saleId = publishFullDescription(tokenA, TAG + " 管理用出售台灯");
+
+        // 列表 + 类型过滤：求购过滤只命中求购帖，且状态文案是「正在求购」（求购状态换词）
+        ResponseEntity<Map> wantList = get("/admin/products?type=WANT&keyword=" + TAG + "&pageNum=1&pageSize=50", tokenAdmin);
+        assertEquals(HttpStatus.OK, wantList.getStatusCode());
+        Map<?, ?> row = findProduct(asList(asMap(data(wantList)).get("records")), wantId);
+        assertNotNull(row, "求购帖应出现在后台商品列表（type=WANT 过滤）");
+        assertEquals("正在求购", row.get("statusLabel"), "求购帖在后台也显示「正在求购」");
+
+        // 非管理员下架 → 403
+        assertEquals(403, code(post("/admin/products/" + wantId + "/off-shelf",
+                Map.of("reason", TAG + " 普通用户想下架"), tokenA)), "普通用户下架应 403");
+
+        // 理由缺失 → 400（@Valid + 服务层双兜底）
+        assertEquals(400, code(post("/admin/products/" + wantId + "/off-shelf", Map.of("reason", ""), tokenAdmin)),
+                "下架理由为空应 400");
+
+        // 违规下架（求购帖）：ON_SALE → OFF_SHELF，理由回填给发布者
+        ResponseEntity<Map> off = post("/admin/products/" + wantId + "/off-shelf",
+                Map.of("reason", TAG + " 命中违禁规则，禁止在平台发布"), tokenAdmin);
+        assertEquals(HttpStatus.OK, off.getStatusCode(), "管理员下架应成功: " + off.getBody());
+        assertEquals("OFF_SHELF", statusOf(wantId), "下架后状态");
+        String rejectReason = jdbcTemplate.queryForObject(
+                "SELECT reject_reason FROM product WHERE id = ?", String.class, wantId);
+        assertTrue(rejectReason != null && rejectReason.contains("管理员下架")
+                        && rejectReason.contains("违禁"),
+                "下架理由应回填为不可见原因展示给发布者: " + rejectReason);
+        assertEquals("WANT", asMap(data(off)).get("productType"), "下架响应应带商品类型");
+        assertEquals("已下架", asMap(data(off)).get("statusLabel"), "下架后的状态文案（列表里未下架的求购帖才是「正在求购」）");
+
+        // 重复下架 → 409；交易中的商品 → 409（涉及进行中的交易，不允许一键摘除）
+        assertEquals(409, code(post("/admin/products/" + wantId + "/off-shelf",
+                Map.of("reason", TAG + " 再下架一次"), tokenAdmin)), "重复下架应 409");
+        Long tradingProductId = publishFullDescription(tokenB, TAG + " 管理用交易中台灯");
+        Long conv = startConversation(tokenA, tradingProductId);
+        Map<String, Object> tradeBody = new HashMap<>();
+        tradeBody.put("conversationId", conv);
+        tradeBody.put("productId", tradingProductId);
+        ResponseEntity<Map> created = post("/trades", tradeBody, tokenA);
+        assertEquals(HttpStatus.OK, created.getStatusCode());
+        Long tradeId = ((Number) asMap(data(created)).get("id")).longValue();
+        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/accept", null, tokenB).getStatusCode(), "卖家确认");
+        assertEquals(409, code(post("/admin/products/" + tradingProductId + "/off-shelf",
+                Map.of("reason", TAG + " 交易中想下架"), tokenAdmin)), "交易中商品下架应 409");
+        assertEquals("TRADING", statusOf(tradingProductId), "交易中商品状态未被动过");
+
+        // 对照：普通在售出售帖可下架（列表过滤 type=SALE 能看到它）
+        ResponseEntity<Map> saleList = get("/admin/products?type=SALE&keyword=" + TAG + "&pageNum=1&pageSize=50", tokenAdmin);
+        assertNotNull(findProduct(asList(asMap(data(saleList)).get("records")), saleId),
+                "出售帖应出现在 type=SALE 过滤结果");
+        assertEquals(HttpStatus.OK, post("/admin/products/" + saleId + "/off-shelf",
+                Map.of("reason", TAG + " 测试下架出售帖"), tokenAdmin).getStatusCode(), "出售帖可下架");
+    }
+
+    private Map<?, ?> findProduct(List<?> rows, Long productId) {
+        for (Object rowObj : rows) {
+            Map<?, ?> row = (Map<?, ?>) rowObj;
+            Object id = row.get("id");
+            if (id != null && ((Number) id).longValue() == productId.longValue()) {
+                return row;
+            }
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ 清理
 
     @AfterAll
@@ -349,7 +440,15 @@ class AdminStatsTest {
     }
 
     private Long publish(String token, String title, String description) {
+        return publishWithType(token, title, description, null);
+    }
+
+    /** 发布商品（可指定类型；null = 缺省 SALE），返回商品 id */
+    private Long publishWithType(String token, String title, String description, String type) {
         Map<String, Object> body = new HashMap<>();
+        if (type != null) {
+            body.put("type", type);
+        }
         body.put("categoryId", categoryId);
         body.put("title", title);
         body.put("description", description);
@@ -381,7 +480,8 @@ class AdminStatsTest {
         assertEquals(HttpStatus.OK, created.getStatusCode(), "发起交易应成功");
         Long tradeId = ((Number) asMap(data(created)).get("id")).longValue();
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/accept", null, sellerToken).getStatusCode(), "确认");
-        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/start", null, sellerToken).getStatusCode(), "开始");
+        // 2026-11-18 迭代十：完成前置 = 买家模拟支付
+        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/pay", Map.of("payMethod", "WECHAT"), buyerToken).getStatusCode(), "支付");
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/complete", null, buyerToken).getStatusCode(), "完成");
         return tradeId;
     }

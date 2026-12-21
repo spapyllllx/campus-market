@@ -48,3 +48,8 @@ export function sendMessage(conversationId, content) {
 export function markRead(conversationId) {
   return request.post(`/conversations/${conversationId}/read`)
 }
+
+/** 我的未读消息总数（2026-11-18 迭代九：主页导航红点数据源；跨全部会话合计） */
+export function getUnreadCount() {
+  return request.get('/conversations/unread-count')
+}

@@ -37,6 +37,9 @@
 --  10  user_credit      用户信誉
 --  11  product_audit    商品审核记录（含人工复核）
 --  12  agent_audit_log  Agent 审核日志（原始输出）
+--  13  credit_log       信誉分调整日志（交易违约扣分等非评价类调分）
+--  14  report           举报（商品举报：用户提交 → 管理员处理）
+--  15  trade_evidence   交易违约/售后证据补充（申报后追加文字+截图，管理员判定参考）
 -- ============================================================================
 
 SET NAMES utf8mb4;
@@ -104,9 +107,12 @@ CREATE TABLE IF NOT EXISTS `product` (
   `id`              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '商品ID',
   `user_id`         BIGINT UNSIGNED NOT NULL           COMMENT '卖家（发布人）ID',
   `category_id`     BIGINT UNSIGNED NOT NULL           COMMENT '分类ID',
+  -- 2026-11-19 求购/需求广场：SALE-出售（价格=售价） / WANT-求购需求（价格=期望价）
+  -- 求购帖复用本表与 product_image / 审核 / 会话 / 交易，不新开表（见 migrations/V20261119_03）
+  `product_type`    ENUM('SALE','WANT') NOT NULL DEFAULT 'SALE' COMMENT '商品类型：SALE-出售 WANT-求购需求',
   `title`           VARCHAR(100) NOT NULL              COMMENT '商品名称',
   `description`     VARCHAR(2000)  NULL                COMMENT '商品描述',
-  `price`           DECIMAL(10,2) NOT NULL             COMMENT '售价',
+  `price`           DECIMAL(10,2) NOT NULL             COMMENT '价格：出售=售价，求购=期望价/预算',
   `original_price`  DECIMAL(10,2)   NULL               COMMENT '原价（可空）',
   `condition_level` VARCHAR(20) NOT NULL               COMMENT '成色枚举',
   `trade_method`    VARCHAR(20) NOT NULL               COMMENT '交易方式枚举',
@@ -125,6 +131,7 @@ CREATE TABLE IF NOT EXISTS `product` (
   KEY `idx_product_user`            (`user_id`),
   KEY `idx_product_category`        (`category_id`),
   KEY `idx_product_status_publish`  (`status`, `publish_time`),
+  KEY `idx_product_type_status`     (`product_type`, `status`, `publish_time`),
   KEY `idx_product_price`           (`price`),
   KEY `idx_product_create_time`     (`create_time`),
   CONSTRAINT `chk_product_price`   CHECK (`price` >= 0),
@@ -225,6 +232,14 @@ CREATE TABLE IF NOT EXISTS `trade` (
   `status`        VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT '交易状态枚举',
   `remark`        VARCHAR(255)     NULL               COMMENT '买家留言',
   `cancel_reason` VARCHAR(255)     NULL               COMMENT '取消原因',
+  `cancel_type`   ENUM('MUTUAL','BREACH') NOT NULL DEFAULT 'MUTUAL'
+                                      COMMENT '取消类型：MUTUAL-协商取消（默认；历史数据即此口径） BREACH-违约取消（管理员确认后扣违约方信誉分）',
+  `breach_by`     ENUM('BUYER','SELLER')  NULL      COMMENT '违约方（仅 cancel_type=BREACH 时有值；由申报方指出、管理员最终确认）',
+  `breach_reason` VARCHAR(255)     NULL           COMMENT '违约原因 / 申报说明（仅 cancel_type=BREACH 时有值）',
+  `pay_status`    VARCHAR(20)  NOT NULL DEFAULT 'UNPAID' COMMENT '支付状态：UNPAID/PAID/REFUNDED（与交易状态机正交，2026-11-18 迭代十）',
+  `pay_method`    VARCHAR(20)      NULL           COMMENT '支付方式：WECHAT/ALIPAY/CAMPUS_CARD',
+  `pay_no`        VARCHAR(32)      NULL           COMMENT '模拟支付单号',
+  `pay_time`      DATETIME         NULL           COMMENT '支付时间',
   `accept_time`   DATETIME         NULL               COMMENT '卖家确认时间',
   `complete_time` DATETIME         NULL               COMMENT '交易完成时间',
   `cancel_time`   DATETIME         NULL               COMMENT '交易取消时间',
@@ -255,6 +270,7 @@ CREATE TABLE IF NOT EXISTS `review` (
   `reviewee_id`  BIGINT UNSIGNED NOT NULL           COMMENT '被评价人ID',
   `rating`       TINYINT     NOT NULL               COMMENT '评分 1~5 星',
   `content`      VARCHAR(500)    NULL               COMMENT '评价内容',
+  `images`       VARCHAR(1000)   NULL               COMMENT '晒图URL，JSON数组字符串（最多3张，/api/uploads/ 前缀；2026-11-18 新增）',
   `deleted`      TINYINT     NOT NULL DEFAULT 0    COMMENT '逻辑删除：0-正常 1-已删除',
   `create_time`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -294,6 +310,30 @@ CREATE TABLE IF NOT EXISTS `user_credit` (
   CONSTRAINT `chk_credit_score` CHECK (`credit_score` BETWEEN 0 AND 100),
   CONSTRAINT `fk_credit_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户信誉表';
+
+-- ============================================================================
+-- 13. credit_log 信誉分调整日志表
+--     评价类调分的事实来源是 review（全量重算直接扫 review）；
+--     本表承载「非评价类」调分事实：交易违约扣分（TRANSACTION_BREACH）、
+--     管理员人工调整（ADMIN_ADJUST，预留，暂无入口）。
+--     user_credit.credit_score = 100 + Σ(review 星级增量) + Σ(credit_log.delta) —— 全量重算口径。
+--     防重复扣分：uk_credit_log_ref 保证同一关联对象 + 同一原因只判定一次（服务层先查 + 本键兜底并发）。
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `credit_log` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '日志ID',
+  `user_id`     BIGINT UNSIGNED NOT NULL            COMMENT '被调分用户ID',
+  `reason`      VARCHAR(32)  NOT NULL               COMMENT '调分原因：TRANSACTION_BREACH-交易违约扣分 ADMIN_ADJUST-管理员人工调整（预留）',
+  `delta`       INT          NOT NULL               COMMENT '分数增量（正=加分 负=扣分；违约扣分按后端配置 campus.credit.breach-deduction，默认 -5）',
+  `ref_type`    VARCHAR(20)      NULL               COMMENT '关联对象类型：TRANSACTION 等；人工调整可为 NULL',
+  `ref_id`      BIGINT UNSIGNED  NULL               COMMENT '关联对象ID（ref_type=TRANSACTION 时为交易ID）',
+  `remark`      VARCHAR(255)     NULL               COMMENT '备注（对外可读的调分说明）',
+  `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
+  `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_credit_log_ref` (`ref_type`, `ref_id`, `reason`),
+  KEY `idx_credit_log_user` (`user_id`, `create_time`),
+  CONSTRAINT `fk_credit_log_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='信誉分调整日志表（交易违约扣分等非评价类调分的事实来源）';
 
 -- ============================================================================
 -- 11. product_audit 商品审核记录表（一次商品审核一条，含人工复核结论）
@@ -361,6 +401,58 @@ CREATE TABLE IF NOT EXISTS `agent_audit_log` (
   CONSTRAINT `fk_agent_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_agent_user`    FOREIGN KEY (`user_id`)    REFERENCES `user`    (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='Agent 审核日志表';
+
+-- ============================================================================
+-- 14. report 举报表（2026-11-18 举报功能）
+--     与交易违约的区别：违约=交易内不按约履行；举报=商品本身有问题（虚假信息/违禁品/价格欺诈/骚扰）。
+--     举报不直接改商品状态，是否下架由管理员处理（ACCEPTED 时服务层置 OFF_SHELF）。
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `report` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '举报ID',
+  `reporter_id`  BIGINT UNSIGNED NOT NULL            COMMENT '举报人用户ID',
+  `target_type`  ENUM('PRODUCT')  NOT NULL DEFAULT 'PRODUCT' COMMENT '举报对象类型（当前仅 PRODUCT）',
+  `target_id`    BIGINT UNSIGNED NOT NULL            COMMENT '举报对象ID（target_type=PRODUCT 时为商品ID）',
+  `reason_type`  ENUM('FAKE_INFO','PROHIBITED','PRICE_FRAUD','HARASSMENT','OTHER') NOT NULL
+                                                     COMMENT '举报原因类型：FAKE_INFO-虚假信息 PROHIBITED-违禁品 PRICE_FRAUD-价格欺诈 HARASSMENT-骚扰辱骂 OTHER-其他',
+  `description`  VARCHAR(500)    NULL                COMMENT '补充说明（举报人填写）',
+  `status`       ENUM('PENDING','ACCEPTED','REJECTED') NOT NULL DEFAULT 'PENDING'
+                                                     COMMENT '处理状态：PENDING-待处理 ACCEPTED-举报成立（商品已下架） REJECTED-举报不成立',
+  `handle_by`    BIGINT UNSIGNED NULL                COMMENT '处理人（管理员）用户ID',
+  `handle_time`  DATETIME        NULL                COMMENT '处理时间',
+  `handle_note`  VARCHAR(255)    NULL                COMMENT '处理备注',
+  `deleted`      TINYINT     NOT NULL DEFAULT 0      COMMENT '逻辑删除：0-正常 1-已删除',
+  `create_time`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_report_reporter_target` (`reporter_id`, `target_type`, `target_id`),
+  KEY `idx_report_status`  (`status`, `create_time`),
+  KEY `idx_report_target`  (`target_type`, `target_id`),
+  CONSTRAINT `chk_report_target_type` CHECK (`target_type` = 'PRODUCT'),
+  CONSTRAINT `fk_report_reporter` FOREIGN KEY (`reporter_id`) REFERENCES `user` (`id`),
+  CONSTRAINT `fk_report_handler`  FOREIGN KEY (`handle_by`)   REFERENCES `user` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='举报表（商品举报）';
+
+-- ============================================================================
+-- 15. trade_evidence 交易违约/售后证据补充表（2026-11-20）
+--     违约申报后，买卖任一方可追加证据（文字 + ≤3 张截图）；管理员在违约工作台查看。
+--     不设 (trade_id,user_id) 唯一键：一方可分多次补，防刷由服务层（每人每交易≤5条）实现。
+--     双方会话沟通记录不在此表 —— 复用 message，管理员走 GET /admin/transactions/{id}/messages 只读。
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `trade_evidence` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '证据ID',
+  `trade_id`    BIGINT UNSIGNED NOT NULL            COMMENT '交易ID',
+  `user_id`     BIGINT UNSIGNED NOT NULL            COMMENT '提交人用户ID（必须是交易参与方）',
+  `content`     VARCHAR(500)    NOT NULL            COMMENT '证据说明（文字必填，≤500 字）',
+  `images`      TEXT            NULL                COMMENT '证据图片 URL JSON 数组（≤3 张）',
+  `deleted`     TINYINT     NOT NULL DEFAULT 0      COMMENT '逻辑删除：0-正常 1-已删除',
+  `create_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_evidence_trade` (`trade_id`, `create_time`),
+  KEY `idx_evidence_user`  (`user_id`),
+  CONSTRAINT `fk_evidence_trade` FOREIGN KEY (`trade_id`) REFERENCES `trade` (`id`),
+  CONSTRAINT `fk_evidence_user`  FOREIGN KEY (`user_id`)  REFERENCES `user` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='交易违约/售后证据补充表（管理员判定参考）';
 
 -- ============================================================================
 -- 建表完成。执行 database/init_data.sql 初始化基础分类数据。

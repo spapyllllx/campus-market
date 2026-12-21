@@ -5,9 +5,9 @@ import lombok.Getter;
 /**
  * 交易状态枚举。
  *
- * <p>流转（P11 落地）：
+ * <p>流转（2026-11-18 简化：卖家确认直接进入交易中，ACCEPTED 仅作存量数据兼容）：
  * <pre>
- * PENDING ──卖家确认──▶ ACCEPTED ──▶ TRADING ──▶ COMPLETED
+ * PENDING ──卖家确认──▶ TRADING ──买家确认收货──▶ COMPLETED
  *    │                    │             │
  *    └────────────────────┴─────────────┴──▶ CANCELLED
  * </pre>

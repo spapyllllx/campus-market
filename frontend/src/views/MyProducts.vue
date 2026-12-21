@@ -2,8 +2,11 @@
   <el-card class="my-products-card">
     <template #header>
       <div class="header-row">
-        <span>我的商品</span>
-        <el-button type="primary" @click="router.push('/publish')">发布新商品</el-button>
+        <span>我的发布</span>
+        <div class="header-actions">
+          <el-button type="primary" @click="router.push('/publish')">发布出售</el-button>
+          <el-button type="success" plain @click="router.push('/publish?type=WANT')">发布求购</el-button>
+        </div>
       </div>
     </template>
 
@@ -24,11 +27,24 @@
         </template>
       </el-table-column>
 
-      <el-table-column prop="title" label="商品名称" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+
+      <!-- 2026-11-19 求购/需求广场：出售帖与求购帖在同一个列表里，必须一眼看出是哪一种 -->
+      <el-table-column label="类型" width="80">
+        <template #default="{ row }">
+          <el-tag
+            :type="row.productType === PRODUCT_TYPE.WANT ? 'success' : 'info'"
+            size="small"
+            effect="plain"
+          >
+            {{ row.productTypeLabel || '出售' }}
+          </el-tag>
+        </template>
+      </el-table-column>
 
       <el-table-column prop="categoryName" label="分类" width="130" show-overflow-tooltip />
 
-      <el-table-column label="售价" width="100">
+      <el-table-column :label="'价格'" width="100">
         <template #default="{ row }">￥{{ row.price }}</template>
       </el-table-column>
 
@@ -124,7 +140,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { deleteProduct, getMyProductStats, getProductAudits, listMyProducts, updateProductStatus } from '@/api/product'
-import { PRODUCT_STATUS } from '@/constants/enums'
+import { PRODUCT_STATUS, PRODUCT_TYPE } from '@/constants/enums'
 
 const router = useRouter()
 
@@ -133,7 +149,7 @@ const GROUPS = [
   { key: 'PENDING', label: '待审核',
     statuses: [PRODUCT_STATUS.PENDING_REVIEW, PRODUCT_STATUS.AI_REVIEWING,
       PRODUCT_STATUS.MANUAL_REVIEW, PRODUCT_STATUS.APPROVED] },
-  { key: 'ON_SALE', label: '在售', statuses: [PRODUCT_STATUS.ON_SALE] },
+  { key: 'ON_SALE', label: '在售 / 正在求购', statuses: [PRODUCT_STATUS.ON_SALE] },
   { key: 'REJECTED', label: '审核拒绝', statuses: [PRODUCT_STATUS.REJECTED] },
   { key: 'TRADING', label: '交易中', statuses: [PRODUCT_STATUS.TRADING] },
   { key: 'SOLD', label: '已售出', statuses: [PRODUCT_STATUS.SOLD] },
@@ -335,6 +351,12 @@ async function handleDelete(row) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* 出售 / 求购两个发布入口并排 */
+.header-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .list-thumb {

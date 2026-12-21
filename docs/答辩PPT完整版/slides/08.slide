@@ -1,0 +1,20 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#1E4FA8', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'row' }}>
+    <Box style={{ width: 400, height: '100%', justifyContent: 'center', alignItems: 'center', borderRight: '2px solid rgba(255,255,255,0.25)' }}>
+      <Text style={{ fontFamily: 'Times New Roman', fontSize: 200, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1 }}>02</Text>
+      <Text style={{ fontSize: 22, color: '#C9D9F2', letterSpacing: 4, marginTop: 10 }}>SYSTEM OVERVIEW</Text>
+    </Box>
+    <Box style={{ flex: 1, height: '100%', justifyContent: 'center', paddingLeft: 60, paddingRight: 60, flexDirection: 'column', gap: 24 }}>
+      <Text style={{ fontSize: 56, fontWeight: 'bold', color: '#FFFFFF' }}>系统全景</Text>
+      <Box style={{ width: 70, height: 6, background: '#FFC107' }} />
+      <Text style={{ fontSize: 24, color: '#E8EFF8', lineHeight: 1.7 }}>
+        分层不是说法，是纪律：Controller 不写业务判断，Agent 不写状态流转，前端不判状态机。
+      </Text>
+      <Box style={{ flexDirection: 'column', gap: 14, marginTop: 12 }}>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>四层架构：前端 → Controller → Service → MyBatis-Plus → MySQL</Text>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>数据模型：15 张表按业务域划分，8 个唯一键兜底</Text>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>两条状态机：商品 10 态、交易 5 态，单点裁决</Text>
+      </Box>
+    </Box>
+  </Box>
+</Slide>

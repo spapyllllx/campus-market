@@ -9,7 +9,8 @@ P12「我的交易」浏览器 E2E —— 数据播种（scripts/e2e_p12/seed.py
 为什么是 12 笔：前端 pageSize 固定 10 → **必须 >10 才有第 2 页**，
 否则"分页"只能在接口层验过（P5 的教训）。
 
-交易全部**走真实接口**推进（createTrade → accept → start → complete / cancel），
+交易全部**走真实接口**推进（createTrade → accept → complete / cancel；
+2026-11-18 起确认即交易中，start 已删），
 **不直接改 trade.status** —— 直连改状态会绕过状态机、并让 product.status 与交易状态脱钩，
 造出来的数据本身就是脏的（P12 开工指令 §六 第 6 条）。
 
@@ -19,14 +20,14 @@ P12「我的交易」浏览器 E2E —— 数据播种（scripts/e2e_p12/seed.py
 
 | # | 买卖 | 商品 | 终态 | 怎么走到 |
 |---|---|---|---|---|
-| 1-4 | B买S01..S04 | COMPLETED | accept→start→complete |
+| 1-4 | B买S01..S04 | COMPLETED | accept→complete |
 | 5 | B买S05 | CANCELLED | 买家在 PENDING 取消 |
-| 6 | B买S06 | CANCELLED | accept→start→卖家在 TRADING 取消 |
-| 7 | B买S07 | ACCEPTED | 仅 accept |
-| 8 | B买S08 | TRADING | accept→start |
-| 9 | S买B01 | COMPLETED | (B 是卖家) accept→start→complete |
+| 6 | B买S06 | CANCELLED | accept→卖家在 TRADING 取消 |
+| 7 | B买S07 | TRADING | 仅 accept（2026-11-18 简化后不再产生 ACCEPTED） |
+| 8 | B买S08 | TRADING | 仅 accept |
+| 9 | S买B01 | COMPLETED | (B 是卖家) accept→complete |
 | 10 | S买B02 | CANCELLED | 买家(S)在 PENDING 取消 |
-| 11 | S买B03 | ACCEPTED | (B 是卖家) 仅 accept |
+| 11 | S买B03 | TRADING | (B 是卖家) 仅 accept（简化后不再产生 ACCEPTED） |
 | 12 | B买S09 | PENDING | 只发起（**最后创建** → 列表首条；留给浏览器端做"确认交易"动作） |
 
 用法（项目根目录）：
@@ -177,8 +178,6 @@ def main():
         for step in plan:
             if step == "accept":
                 act(seller_token, tid, "accept")
-            elif step == "start":
-                act(seller_token, tid, "start")
             elif step == "complete":
                 act(buyer_token, tid, "complete")
             elif step == "cancel":
@@ -187,17 +186,17 @@ def main():
 
     # 1-4：B 买 S01..S04 → COMPLETED
     for i in range(1, 5):
-        run(f"S{i:02d}", b_token, s_token, s_products[f"S{i:02d}"], ["accept", "start", "complete"])
+        run(f"S{i:02d}", b_token, s_token, s_products[f"S{i:02d}"], ["accept", "complete"])
     # 5：B 买 S05 → CANCELLED（PENDING 取消）
     run("S05", b_token, s_token, s_products["S05"], ["cancel"])
     # 6：B 买 S06 → CANCELLED（TRADING 取消，商品回退 ON_SALE）
-    run("S06", b_token, s_token, s_products["S06"], ["accept", "start", "cancel"])
-    # 7：B 买 S07 → ACCEPTED
+    run("S06", b_token, s_token, s_products["S06"], ["accept", "cancel"])
+    # 7：B 买 S07 → TRADING（简化后仅 accept 即交易中）
     run("S07", b_token, s_token, s_products["S07"], ["accept"])
     # 8：B 买 S08 → TRADING
-    run("S08", b_token, s_token, s_products["S08"], ["accept", "start"])
-    # 9：S 买 B01 → COMPLETED（此时 B 是卖家，所以 accept/start 用 B 的令牌）
-    run("B01", s_token, b_token, b_products["B01"], ["accept", "start", "complete"])
+    run("S08", b_token, s_token, s_products["S08"], ["accept"])
+    # 9：S 买 B01 → COMPLETED（此时 B 是卖家，accept 用 B 的令牌）
+    run("B01", s_token, b_token, b_products["B01"], ["accept", "complete"])
     # 10：S 买 B02 → CANCELLED（PENDING 取消）
     run("B02", s_token, b_token, b_products["B02"], ["cancel"])
     # 11：S 买 B03 → ACCEPTED

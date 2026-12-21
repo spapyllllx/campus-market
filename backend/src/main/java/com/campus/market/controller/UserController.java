@@ -1,6 +1,7 @@
 package com.campus.market.controller;
 
 import com.campus.market.common.Result;
+import com.campus.market.dto.CreditLogVO;
 import com.campus.market.dto.CreditVO;
 import com.campus.market.dto.PasswordUpdateRequest;
 import com.campus.market.dto.UserProfileUpdateRequest;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 用户资料接口。
@@ -80,6 +83,19 @@ public class UserController {
     @GetMapping("/{id}/credit")
     public Result<CreditVO> credit(@PathVariable Long id) {
         return Result.ok(creditService.getCreditDetail(id));
+    }
+
+    /**
+     * 信誉分加分 / 扣分明细（2026-11-19，spapy 要求新增）—— **仅本人或管理员**。
+     *
+     * <p>与 {@link #credit} 的可见性差异：信誉统计（平均分/好评率）是公开信息，
+     * 但聚合到一起的调分台账（哪条评价扣了几分、哪笔交易违约扣了几分）不给旁人翻。
+     * 路径形态与 {@code /{id}/credit} 同风格（三段），无字面量 / 变量遮蔽问题。
+     */
+    @GetMapping("/{id}/credit-logs")
+    public Result<List<CreditLogVO>> creditLogs(@PathVariable Long id) {
+        SecurityUtils.requireSelfOrAdmin(id);
+        return Result.ok(creditService.getCreditChangeLogs(id));
     }
 
     /**

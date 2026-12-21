@@ -130,13 +130,14 @@ def main():
         sys.exit(5)
     print(f"商品已发布并 AI 审核通过（id={pid}，ON_SALE）")
 
-    # 交易：发起 → 确认 → 开始 → 完成
+    # 交易：发起 → 确认（即交易中，2026-11-18 简化）→ 完成
     status, body = call("POST", "/conversations", {"productId": pid}, token=b_token)
     cid = ((body or {}).get("data") or {}).get("id")
     status, body = call("POST", "/trades", {"conversationId": cid, "productId": pid}, token=b_token)
     tid = ((body or {}).get("data") or {}).get("id")
-    for action, token in (("accept", s_token), ("start", s_token), ("complete", b_token)):
-        status, body = call("POST", f"/trades/{tid}/{action}", None, token=token)
+    for action, token in (("accept", s_token), ("pay", b_token), ("complete", b_token)):
+        payload = {"payMethod": "WECHAT"} if action == "pay" else None
+        status, body = call("POST", f"/trades/{tid}/{action}", payload, token=token)
         if status != 200:
             print(f"[致命] {action} 失败：HTTP {status} {body}")
             sys.exit(3)

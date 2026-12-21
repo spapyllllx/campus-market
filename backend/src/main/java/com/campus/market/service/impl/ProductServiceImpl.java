@@ -14,6 +14,7 @@ import com.campus.market.dto.ProductQuery;
 import com.campus.market.dto.ProductSaveRequest;
 import com.campus.market.dto.ProductStatusUpdateRequest;
 import com.campus.market.dto.ProductVO;
+import com.campus.market.dto.WantRecommendVO;
 import com.campus.market.entity.Category;
 import com.campus.market.entity.Favorite;
 import com.campus.market.entity.Product;
@@ -23,6 +24,7 @@ import com.campus.market.entity.UserCredit;
 import com.campus.market.enums.CategoryStatus;
 import com.campus.market.enums.ProductSort;
 import com.campus.market.enums.ProductStatus;
+import com.campus.market.enums.ProductType;
 import com.campus.market.mapper.CategoryMapper;
 import com.campus.market.mapper.FavoriteMapper;
 import com.campus.market.mapper.ProductImageMapper;
@@ -34,6 +36,7 @@ import com.campus.market.security.SecurityUtils;
 import com.campus.market.service.ImageStorageService;
 import com.campus.market.service.ProductAuditService;
 import com.campus.market.service.ProductService;
+import com.campus.market.service.TradeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,12 +48,16 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -112,6 +119,8 @@ public class ProductServiceImpl implements ProductService {
      * 回读详情由本类在审核返回后自己走 {@link #reloadDetail}。
      */
     private final ProductAuditService productAuditService;
+    /** 2026-11-18 起 TRADING 不再公开：参与方豁免裁决唯一落在 TradeService（避免口径分叉） */
+    private final TradeService tradeService;
 
     /** MySQL 的 LIKE 默认转义字符就是反斜杠，因此只需把用户输入里的通配符转义掉即可（见 #escapeLike） */
     private static final String LIKE_ESCAPE_CHARS = "\\%_";
@@ -128,6 +137,9 @@ public class ProductServiceImpl implements ProductService {
         Product product = new Product();
         applyRequest(product, request);
         product.setUserId(SecurityUtils.getCurrentUserId());
+        // 2026-11-19 求购/需求广场：类型只在此处确定（编辑不允许改类型，见 update）。
+        // 不传 type 时按 SALE 处理 —— 老前端的发布请求语义完全不变。
+        product.setProductType(ProductType.defaultIfNull(request.getType()));
         product.setCoverImage(resolveCover(request.getCoverImage(), images, null));
         // P4 明确行为：发布即待审核。审核流转（→ AI 审核 → 通过/拒绝/人工复核 → 在售）在 P7/P8 实装
         product.setStatus(ProductStatus.PENDING_REVIEW);
@@ -155,6 +167,14 @@ public class ProductServiceImpl implements ProductService {
     public ProductVO update(Long id, ProductSaveRequest request) {
         Product product = requireOwnedProduct(id);
         requireEditableStatus(product);
+
+        // 2026-11-19 求购/需求广场：类型不可改。
+        // 出售帖与求购帖的交易角色语义相反（buyer 一侧是买家还是供货方），
+        // 中途改类型会让已产生的会话 / 交易记录里的角色解释全部错位，历史无法追溯。
+        if (request.getType() != null && request.getType() != ProductType.defaultIfNull(product.getProductType())) {
+            throw new BusinessException(ResultCode.CONFLICT,
+                    "不支持修改发布类型（出售/求购）；如需改变请下架后重新发布");
+        }
 
         Category category = requireUsableCategory(request.getCategoryId());
 
@@ -303,6 +323,10 @@ public class ProductServiceImpl implements ProductService {
      * {@code status IN (...) AND title LIKE ? OR description LIKE ?}，
      * 于是<b>任何描述命中关键词的待审核商品都会被查出来</b>。
      * 本方法用 {@code and(consumer)} 把 OR 组包成一个整体条件。
+     *
+     * <p><b>2026-11-19 求购广场</b>：最外层再恒加一条 {@code product_type = ?}（缺省 SALE）。
+     * 类型被放在"可见性"之前而不是做成可选的 if —— 它和可见性一样是<b>列表口径</b>，
+     * 不是"用户可选的细化筛选"，不能被入参绕过（求购 tab 与出售 tab 必须天然互斥）。
      */
     @Override
     public PageResult<ProductVO> listPublic(ProductQuery query) {
@@ -317,14 +341,17 @@ public class ProductServiceImpl implements ProductService {
                 : loadCategoryIdsWithChildren(query.getCategoryId());
 
         LambdaQueryWrapper<Product> wrapper = new LambdaQueryWrapper<Product>()
-                // ① 可见性：公开商品池。与"谁在查"无关，也不接受入参覆盖
+                // ① 类型：出售 / 求购两个 tab 各查各的（缺省 SALE，求购帖必须显式传 WANT 才会出现）
+                //    这条是 2026-11-19 新增的"互不串"保证：出售列表里永远不会有求购帖，反之亦然
+                .eq(Product::getProductType, ProductType.defaultIfNull(query.getType()))
+                // ② 可见性：公开商品池。与"谁在查"无关，也不接受入参覆盖
                 .in(Product::getStatus, statuses)
-                // ② 关键词：名称或描述命中（用 and(...) 整体包住，避免上面的括号陷阱）
+                // ③ 关键词：名称或描述命中（用 and(...) 整体包住，避免上面的括号陷阱）
                 .and(keyword != null,
                         w -> w.like(Product::getTitle, keyword).or().like(Product::getDescription, keyword))
-                // ③ 分类：一级分类连带其子分类
+                // ④ 分类：一级分类连带其子分类
                 .in(categoryIds != null, Product::getCategoryId, categoryIds == null ? List.of() : categoryIds)
-                // ④ 价格区间（含端点）
+                // ⑤ 价格区间（含端点）；求购场景下这是"预算区间"，语义由前端文案区分，过滤逻辑一致
                 .ge(query.getMinPrice() != null, Product::getPrice, query.getMinPrice())
                 .le(query.getMaxPrice() != null, Product::getPrice, query.getMaxPrice());
 
@@ -344,10 +371,139 @@ public class ProductServiceImpl implements ProductService {
         });
     }
 
+    // ------------------------------------------------------------------ 求购推荐（迭代十五）
+
+    /** 关键词上限：防止求购帖标题过碎时把 OR 链拼到失控（MySQL 也有 OR 数量成本） */
+    private static final int WANT_KEYWORD_LIMIT = 5;
+
+    /** 字母数字连续串（≥2 位）：型号 / 版本号是求购匹配里最可靠的锚点，如 iPhone15、RTX3060、第七版 */
+    private static final Pattern ALNUM_RUN = Pattern.compile("[A-Za-z0-9]{2,}");
+
+    /** 求购帖"整题短语"参与匹配的长度下限：过短的整题没有区分度 */
+    private static final int WANT_PHRASE_MIN_LEN = 2;
+
+    private static final int WANT_MATCHED_LIMIT = 10;
+    private static final int WANT_SIMILAR_LIMIT = 4;
+    private static final int WANT_POST_LIMIT = 20;
+
+    @Override
+    public List<WantRecommendVO> wantRecommendations() {
+        Long userId = SecurityUtils.getCurrentUserId();
+
+        // ① 我的、在售中的求购帖。审核未过 / 已下架 / 已成交的不推荐
+        //    （求购帖成交后的状态收口是已知遗留，这里按"只在 ON_SALE 推"兜住语义）。
+        List<Product> wants = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .eq(Product::getUserId, userId)
+                .eq(Product::getProductType, ProductType.WANT)
+                .eq(Product::getStatus, ProductStatus.ON_SALE)
+                .orderByDesc(Product::getCreateTime)
+                .orderByDesc(Product::getId)
+                .last("LIMIT " + WANT_POST_LIMIT));
+        if (wants.isEmpty()) {
+            return List.of();
+        }
+
+        // ② 分类名一次批量取（既给 VO 回填，也作为关键词补充：求购帖常写"求购一台笔记本"，
+        //    分类名"笔记本电脑"反而是广场标题里最常出现的词）
+        Map<Long, String> wantCatNames = loadCategoryNames(
+                wants.stream().map(Product::getCategoryId).toList());
+
+        List<WantRecommendVO> result = new ArrayList<>(wants.size());
+        for (Product want : wants) {
+            WantRecommendVO vo = new WantRecommendVO();
+            ProductVO wantVO = ProductVO.from(want);
+            wantVO.setCategoryName(wantCatNames.get(want.getCategoryId()));
+            vo.setWant(wantVO);
+
+            List<String> keywords = extractWantKeywords(want.getTitle(),
+                    wantCatNames.get(want.getCategoryId()));
+
+            // ③ 主证据：同分类 + 关键词命中（标题或描述）。候选硬约束 SALE + ON_SALE + 非本人。
+            List<Product> matched = List.of();
+            if (!keywords.isEmpty()) {
+                matched = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                        .eq(Product::getProductType, ProductType.SALE)
+                        .eq(Product::getStatus, ProductStatus.ON_SALE)
+                        .eq(Product::getCategoryId, want.getCategoryId())
+                        .ne(Product::getUserId, userId)
+                        .and(w -> {
+                            for (int i = 0; i < keywords.size(); i++) {
+                                String kw = keywords.get(i);
+                                if (i > 0) {
+                                    w.or();
+                                }
+                                w.like(Product::getTitle, kw).or().like(Product::getDescription, kw);
+                            }
+                        })
+                        .orderByDesc(Product::getCreateTime)
+                        .orderByDesc(Product::getId)
+                        .last("LIMIT " + WANT_MATCHED_LIMIT));
+            }
+
+            // ④ 补充：同分类在售（排除已命中的），标题写法不同也能让推荐页有内容可看
+            Set<Long> matchedIds = matched.stream().map(Product::getId).collect(Collectors.toSet());
+            List<Product> similar = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                    .eq(Product::getProductType, ProductType.SALE)
+                    .eq(Product::getStatus, ProductStatus.ON_SALE)
+                    .eq(Product::getCategoryId, want.getCategoryId())
+                    .ne(Product::getUserId, userId)
+                    .notIn(!matchedIds.isEmpty(), Product::getId, matchedIds)
+                    .orderByDesc(Product::getCreateTime)
+                    .orderByDesc(Product::getId)
+                    .last("LIMIT " + WANT_SIMILAR_LIMIT));
+
+            // ⑤ 分类名一次批量回填（matched + similar 合并取，避免逐条 N+1）
+            Set<Long> candIds = new HashSet<>(matchedIds);
+            similar.forEach(p -> candIds.add(p.getId()));
+            Map<Long, String> candCatNames = loadCategoryNames(new ArrayList<>(candIds));
+            vo.setMatched(matched.stream().map(p -> {
+                ProductVO m = ProductVO.from(p);
+                m.setCategoryName(candCatNames.get(p.getCategoryId()));
+                return m;
+            }).collect(Collectors.toList()));
+            vo.setSimilar(similar.stream().map(p -> {
+                ProductVO s = ProductVO.from(p);
+                s.setCategoryName(candCatNames.get(p.getCategoryId()));
+                return s;
+            }).collect(Collectors.toList()));
+            vo.setMatchCount(vo.getMatched().size() + vo.getSimilar().size());
+            result.add(vo);
+        }
+        return result;
+    }
+
+    /**
+     * 从求购帖标题提取匹配关键词（按可靠性排序，截断到 {@link #WANT_KEYWORD_LIMIT} 个）：
+     * <ol>
+     *   <li>字母数字连续串（≥2 位）—— 型号/版本号，如 "iPhone15"、"RTX3060"，最可靠；</li>
+     *   <li>分类名（≥2 字）—— 求购帖常写口语化标题，分类名反而是广场标题里最常出现的词；</li>
+     *   <li>整题短语（2~30 字）—— 卖家照抄相近措辞时命中。</li>
+     * </ol>
+     * 中文没有分词器（不过度开发，不上 ES / IK），整题 LIKE 是明知的天花板：
+     * 命中不了时由 similar 档的同分类补充兜底，推荐页不会开天窗。
+     */
+    private List<String> extractWantKeywords(String title, String categoryName) {
+        Set<String> tokens = new LinkedHashSet<>();
+        String trimmed = title == null ? "" : title.trim();
+        Matcher m = ALNUM_RUN.matcher(trimmed);
+        while (m.find() && tokens.size() < WANT_KEYWORD_LIMIT) {
+            tokens.add(escapeLike(m.group()));
+        }
+        if (categoryName != null && categoryName.length() >= WANT_PHRASE_MIN_LEN
+                && tokens.size() < WANT_KEYWORD_LIMIT) {
+            tokens.add(escapeLike(categoryName));
+        }
+        if (trimmed.length() >= WANT_PHRASE_MIN_LEN && trimmed.length() <= 30
+                && tokens.size() < WANT_KEYWORD_LIMIT) {
+            tokens.add(escapeLike(trimmed));
+        }
+        return new ArrayList<>(tokens);
+    }
+
     /**
      * 解析公开列表实际要查的状态集合。
      *
-     * <p>不传 → 全部公开状态（在售 + 交易中；「交易中」也会展示，但要与在售区分，前端加角标）；
+     * <p>不传 → 全部公开状态（只剩「在售」；2026-11-18 起「交易中」不再公开，仅买卖双方可见）；
      * 传了 → 必须本身是公开状态，否则 400。
      *
      * <p><b>绝不接受 PENDING_REVIEW / REJECTED / MANUAL_REVIEW 等</b>：
@@ -362,7 +518,7 @@ public class ProductServiceImpl implements ProductService {
         }
         if (!requested.isPubliclyVisible()) {
             throw new BusinessException(ResultCode.PARAM_ERROR,
-                    "公开商品列表只能筛选「在售」或「交易中」，不支持：" + requested.getLabel());
+                    "公开商品列表只能筛选「在售」（交易中商品仅买卖双方可见），不支持：" + requested.getLabel());
         }
         return List.of(requested);
     }
@@ -510,11 +666,14 @@ public class ProductServiceImpl implements ProductService {
     /**
      * 商品详情（对外入口）—— P5 起按"商品状态"决定谁能看，而不再一律要求是本人。
      *
-     * <p>三条分支：
+     * <p>分支（2026-11-18 收紧 TRADING 可见性）：
      * <ol>
-     *   <li>公开状态（在售 / 交易中）→ 任何人可看（含未登录游客），否则公开市场的
-     *       "列表 → 点进详情"链路会直接断掉；</li>
-     *   <li>非公开状态 → 回到"仅本人或管理员"（{@link SecurityUtils#requireOwner}：
+     *   <li>公开状态（在售）→ 任何人可看（含未登录游客）；</li>
+     *   <li><b>交易中 → 仅属主、该商品进行中交易的买卖双方（或管理员）可看</b>：
+     *       参与方豁免由 {@link TradeService#isParticipantOfActiveTrade} 裁决；
+     *       <b>其他人（含未登录游客）一律 404</b>（2026-11-18 迭代十一，spapy 任务书：
+     *       沿用"隐私 by 404"，不暴露商品存在性）。商品同样不出现在公开列表；</li>
+     *   <li>其余非公开状态 → "仅本人或管理员"（{@link SecurityUtils#requireOwner}：
      *       游客 401、他人 403）。待审核 / 审核拒绝 / 已售出等都不公开；</li>
      *   <li>不存在 → 410、已逻辑删除 → 410（{@code selectById} 自带逻辑删除过滤）。</li>
      * </ol>
@@ -535,8 +694,22 @@ public class ProductServiceImpl implements ProductService {
         boolean publiclyVisible = product.getStatus().isPubliclyVisible();
 
         if (!publiclyVisible) {
-            // 非公开商品：仅本人或管理员。未登录走到这里会抛 401，他人抛 403
-            SecurityUtils.requireOwner(product.getUserId());
+            // 2026-11-18 迭代十一：TRADING 的可见人 = 属主 + 该笔交易的买卖双方 + 管理员（spapy 任务书第 3 条）
+            boolean tradingVisible = product.getStatus() == ProductStatus.TRADING
+                    && viewer != null
+                    && (viewer.getUserId().equals(product.getUserId())
+                        || viewer.isAdmin()
+                        || tradeService.isParticipantOfActiveTrade(id, viewer.getUserId()));
+            if (tradingVisible) {
+                // 放行，走正常详情
+            } else if (product.getStatus() == ProductStatus.TRADING) {
+                // 交易中的商品对其他人（含游客）统一 404 ——
+                // 隐私 by 404，不暴露"这件商品存在但正在交易"这一事实
+                throw new BusinessException(ResultCode.NOT_FOUND, "商品不存在或已下架");            // 404
+            } else {
+                // 其余非公开商品：仅本人或管理员。未登录走到这里会抛 401，他人抛 403
+                SecurityUtils.requireOwner(product.getUserId());
+            }
         }
 
         if (publiclyVisible && !isOwner && !isAdmin) {

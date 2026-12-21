@@ -7,12 +7,16 @@ spring:
   application:
     name: campus-market
   datasource:
-    # 数据库为 docker/docker-compose.yml 起的独立 MySQL 8 容器，
-    # 宿主机端口 13308（3308 已被本机 Windows 系统预留端口段 3307-3406 占用，故改用 13308）
+    # 数据库为 docker/docker-compose.yml 起的独立 MySQL 8 容器。
+    # 宿主机端口由 DB_PORT 控制（默认 13481），与 compose 的 MYSQL_PORT 保持一致。
+    # 端口变迁史：3308 → 13308 → 13481，每次都是本机 Windows 动态保留端口段
+    # （Hyper-V/WinNAT 的 excludedportrange）把旧端口圈进去导致 Docker 绑定失败，
+    # 报错形如 "bind: An attempt was made to access a socket in a way forbidden"。
+    # 排查命令：netsh interface ipv4 show excludedportrange protocol=tcp
     # ⚠️ characterEncoding 必须写 Java 字符集名 UTF-8，不能写 MySQL 字符集名 utf8mb4。
     #    写 utf8mb4 会直接抛 "Unsupported character encoding 'utf8mb4'"，连接永远建不起来
     #    （P1 首次真正执行 SQL 时才暴露出来的 P0 遗留隐患）。
-    url: jdbc:mysql://127.0.0.1:13308/campus_market?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://127.0.0.1:${DB_PORT:13481}/campus_market?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: "${DB_USERNAME:campus_app}"
     # 口令不再写兜底默认值（P2 收尾整改）：默认值会随代码一起入库，等于把口令公开。
     # 本机真实口令放在 docker/.env（已被 .gitignore 忽略），
@@ -104,7 +108,21 @@ campus:
       # 每次调用最大输出 token（结构化 JSON 输出估算给足；预算不足会导致 100% 降级）
       max-tokens: 1024
       # 版本号覆盖；留空 = 自动取 ai-{model}-v1（接口契约 §5.4）
+      # ⚠️ 必须保持在 campus.audit.ai 层（6 空格）：错移到 campus.audit 层会让
+      #    RuleEngineAuditService 的 @Value("${campus.audit.agent-version:rule-engine-v1}")
+      #    读到空串，审核记录版本号全变空（2026-11-18 迭代十一实测踩坑）
       agent-version: ""
+
+  # ---- 交易违约扣分（2026-11-18 违约与售后处理 L1）----
+  # 管理员确认交易违约（POST /admin/transactions/{id}/breach）后，对违约方扣减的信誉分。
+  # 阈值进后端配置、前端不可改；可用环境变量 CAMPUS_CREDIT_BREACH_DEDUCTION 覆盖。
+  # credit_log.delta 落库的是实际扣减值，后续调整配置不影响历史记录的可追溯性。
+  credit:
+    breach-deduction: "${CAMPUS_CREDIT_BREACH_DEDUCTION:5}"
+    # 交易资格门槛（2026-11-18 新增）：信誉分低于该值的用户不能发起 / 接受交易，
+    # POST /trades 与 POST /trades/{id}/accept 返回 403（message 带当前分数与阈值）。
+    # 前端弹窗提示只做提醒，真正的拦截在这里（前端不可改）；≤ 0 视为关闭拦截。
+    trade-min-score: "${CAMPUS_CREDIT_TRADE_MIN_SCORE:40}"
 
 logging:
   level:

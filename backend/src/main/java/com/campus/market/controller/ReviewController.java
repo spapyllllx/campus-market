@@ -4,11 +4,15 @@ import com.campus.market.common.PageResult;
 import com.campus.market.common.Result;
 import com.campus.market.dto.ReviewCreateRequest;
 import com.campus.market.dto.ReviewQuery;
+import com.campus.market.dto.ReviewUpdateRequest;
 import com.campus.market.dto.ReviewVO;
 import com.campus.market.service.ReviewService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,5 +51,27 @@ public class ReviewController {
     @GetMapping
     public Result<PageResult<ReviewVO>> list(ReviewQuery query) {
         return Result.ok(reviewService.listMine(query));
+    }
+
+    /**
+     * 修改自己的评价（2026-11-18 新增）：仅评价人本人；可改评分 / 内容 / 晒图，
+     * 交易与被评价人沿用原记录不可改；内容重过自动审核；改分后同事务重算被评价人信誉分。
+     * <pre>PUT /api/reviews/{id}  body: {"rating": 2, "content": "...", "images": [...]}</pre>
+     */
+    @PutMapping("/{id}")
+    public Result<ReviewVO> update(@PathVariable Long id, @RequestBody ReviewUpdateRequest request) {
+        return Result.ok("评价已更新", reviewService.update(id, request));
+    }
+
+    /**
+     * 删除自己的评价（2026-11-18 新增）：仅评价人本人；逻辑删除；
+     * 删除后同事务重算被评价人信誉分（该评价对分数的贡献消失）。
+     * 注意：删除后不可对同一笔交易重新评价（防"评了删、删了评"刷分，见 §8.11）。
+     * <pre>DELETE /api/reviews/{id}</pre>
+     */
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        reviewService.delete(id);
+        return Result.ok("评价已删除", null);
     }
 }

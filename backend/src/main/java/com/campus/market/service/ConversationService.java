@@ -29,4 +29,10 @@ public interface ConversationService {
 
     /** 把该会话中"发给我的"消息标记已读 */
     void markRead(Long conversationId);
+
+    /**
+     * 我的未读消息总数（2026-11-18 迭代九：主页红点数据源）——
+     * receiver_id = 当前用户 且 is_read = 0 的 message 行数。
+     */
+    long unreadCount();
 }

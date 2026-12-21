@@ -34,6 +34,9 @@ public class ReviewVO implements Serializable {
 
     private String content;
 
+    /** 晒图 URL 数组（2026-11-18 新增；无晒图时空数组，前端直接 v-for 渲染） */
+    private java.util.List<String> images;
+
     private LocalDateTime createTime;
 
     /** 相对当前用户：written（我发表的）/ received（我收到的） */

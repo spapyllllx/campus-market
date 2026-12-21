@@ -33,6 +33,13 @@ public class Review extends BaseEntity {
 
     private String content;
 
+    /**
+     * 晒图 URL，JSON 数组字符串（如 {@code ["/api/uploads/reviews/20261118/x.jpg"]}）。
+     * 2026-11-18 新增：最多 3 张、必须为本站上传地址（{@code /api/uploads/} 前缀），
+     * 由 {@code ReviewServiceImpl} 统一校验与序列化；无晒图时为 {@code null}。
+     */
+    private String images;
+
     @TableLogic
     private Integer deleted;
 }

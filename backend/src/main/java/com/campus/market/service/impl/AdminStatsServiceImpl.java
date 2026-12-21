@@ -12,6 +12,7 @@ import com.campus.market.entity.UserCredit;
 import com.campus.market.enums.AuditResult;
 import com.campus.market.enums.AuditSource;
 import com.campus.market.enums.ProductStatus;
+import com.campus.market.enums.ProductType;
 import com.campus.market.enums.TradeStatus;
 import com.campus.market.mapper.ProductAuditMapper;
 import com.campus.market.mapper.ProductMapper;
@@ -70,6 +71,11 @@ public class AdminStatsServiceImpl implements AdminStatsService {
         vo.setProductPendingReview(productMapper.selectCount(new LambdaQueryWrapper<Product>()
                 .in(Product::getStatus, ProductStatus.PENDING_REVIEW, ProductStatus.AI_REVIEWING)));
         vo.setProductManualReview(countProductByStatus(ProductStatus.MANUAL_REVIEW));
+        // 2026-11-19（spapy 要求，迭代十四遗留项）：出售 / 求购分口径
+        vo.setSaleProductTotal(countProductByType(ProductType.SALE, null));
+        vo.setWantProductTotal(countProductByType(ProductType.WANT, null));
+        vo.setSaleOnSale(countProductByType(ProductType.SALE, ProductStatus.ON_SALE));
+        vo.setWantOnSale(countProductByType(ProductType.WANT, ProductStatus.ON_SALE));
 
         // ---- 交易 ----
         vo.setTradeTotal(tradeMapper.selectCount(null));
@@ -121,6 +127,13 @@ public class AdminStatsServiceImpl implements AdminStatsService {
     private Long countProductByStatus(ProductStatus status) {
         return productMapper.selectCount(new LambdaQueryWrapper<Product>()
                 .eq(Product::getStatus, status));
+    }
+
+    /** 按类型（可选再按状态）的商品计数 —— 出售 / 求购分口径（2026-11-19） */
+    private Long countProductByType(ProductType type, ProductStatus status) {
+        return productMapper.selectCount(new LambdaQueryWrapper<Product>()
+                .eq(Product::getProductType, type)
+                .eq(status != null, Product::getStatus, status));
     }
 
     /**

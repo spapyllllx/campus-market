@@ -1,0 +1,36 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>04 · 创新组 1 / 6</Text>
+      <Text style={{ fontSize: 13, color: '#5A6B82' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>业务设计：给 AI 划权力边界</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 18, flexDirection: 'column', gap: 14 }}>
+      {[
+        { n: '01', t: 'Agent 是「有限权力的顾问」，不是管理员', d: '只有一个输入 AuditInput（标题/描述/分类/价格/图片，不含商品 id），只输出结构化结论；接口无 DAO、无事务，不能写任何表。', code: 'audit() / agentVersion()', c: '#1E4FA8' },
+        { n: '02', t: '人工复核是最终权力，AI 只是建议', d: 'MANUAL_REVIEW 是正常业务分支：管理员看商品/图片/发布人/Agent 结论/风险分/原因，通过后写入 final_result。', code: 'final_result', c: '#3D7BD9' },
+        { n: '03', t: '双表留痕：结论与证据分开存', d: 'product_audit 回答「最后怎么处理」；agent_audit_log 回答「AI 当时输出什么」，含 raw_output 原始输出与失败根因。', code: '结论表 + 证据表', c: '#0E3F8C' },
+        { n: '04', t: '信誉分独立成 user_credit', d: '信誉分挂在用户表会导致双写不一致；独立成表后只有一个写入者 CreditService，其他任何地方只读。', code: 'user_credit', c: '#3D7BD9' },
+      ].map(it => (
+        <Box key={it.n} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 18, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingLeft: 20, paddingRight: 20 }}>
+          <Box style={{ width: 48, height: 48, background: it.c, borderRadius: 6, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#FFFFFF' }}>{it.n}</Text>
+          </Box>
+          <Box style={{ flex: 1, flexDirection: 'column', gap: 5 }}>
+            <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+            <Text style={{ fontSize: 15, color: '#4A5568', lineHeight: 1.4 }}>{it.d}</Text>
+          </Box>
+          <Text style={{ fontSize: 13, color: '#1E4FA8', background: '#E8EFF8', borderRadius: 4, paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 }}>{it.code}</Text>
+        </Box>
+      ))}
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#5A6B82' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>16 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

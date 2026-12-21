@@ -17,19 +17,19 @@
 
     <template v-else-if="product">
       <el-breadcrumb class="crumb" separator="/">
-        <el-breadcrumb-item :to="{ path: '/' }">商品广场</el-breadcrumb-item>
+        <el-breadcrumb-item :to="{ path: '/' }">{{ isWant ? '求购广场' : '商品广场' }}</el-breadcrumb-item>
         <el-breadcrumb-item>{{ product.categoryName || '未分类' }}</el-breadcrumb-item>
-        <el-breadcrumb-item>商品详情</el-breadcrumb-item>
+        <el-breadcrumb-item>{{ isWant ? '求购详情' : '商品详情' }}</el-breadcrumb-item>
       </el-breadcrumb>
 
-      <!-- 非公开商品：只有本人与管理员能看到本页，必须明确告知"别人看不到" -->
+      <!-- 非公开：只有本人与管理员能看到本页，必须明确告知"别人看不到" -->
       <el-alert
         v-if="!isPublic"
         class="banner"
         type="warning"
         show-icon
         :closable="false"
-        :title="`该商品当前状态为「${product.statusLabel}」，尚未进入公开市场，仅你与管理员可见`"
+        :title="`该${thing}当前状态为「${product.statusLabel}」，尚未进入公开市场，仅你与管理员可见`"
       />
       <el-alert
         v-if="product.status === PRODUCT_STATUS.TRADING"
@@ -37,7 +37,7 @@
         type="info"
         show-icon
         :closable="false"
-        title="该商品正在交易中，暂时无法再次发起交易"
+        :title="`该${thing}正在交易中，暂时无法再次发起交易`"
       />
       <el-alert
         v-if="canSeeRejectReason"
@@ -50,11 +50,13 @@
 
       <el-card shadow="never" class="main-card">
         <div class="main">
-          <!-- 左：图片 -->
+          <!-- 左：图片（求购帖允许无图，需要一句解释而不是一片灰） -->
           <div class="gallery">
             <div class="stage">
               <img v-if="activeImage" :src="activeImage" class="stage-img" :alt="product.title" />
-              <div v-else class="stage-img stage-empty">该商品暂无图片</div>
+              <div v-else class="stage-img stage-empty">
+                {{ isWant ? '求购需求 · 发布者没有上传参考图' : '该商品暂无图片' }}
+              </div>
             </div>
             <div v-if="imageUrls.length > 1" class="thumbs">
               <img
@@ -74,11 +76,14 @@
             <h1 class="title">{{ product.title }}</h1>
 
             <div class="price-row">
+              <!-- 价格语义由后端下发：出售=售价，求购=期望价（不按类型在前端拼中文） -->
+              <span v-if="isWant" class="price-label">{{ product.priceLabel || '期望价' }}</span>
               <span class="price">￥{{ formatAmount(product.price) }}</span>
               <span v-if="hasOriginalPrice" class="original">原价 ￥{{ formatAmount(product.originalPrice) }}</span>
             </div>
 
             <div class="tag-row">
+              <el-tag v-if="isWant" type="success" effect="dark" size="small">求购需求</el-tag>
               <el-tag :type="statusTagType" effect="dark" size="small">{{ product.statusLabel }}</el-tag>
               <el-tag v-if="product.categoryName" size="small" type="info" effect="plain">
                 {{ product.categoryName }}
@@ -107,7 +112,7 @@
               </el-descriptions-item>
             </el-descriptions>
 
-            <!-- 卖家信息：买家判断"要不要交易"的依据 -->
+            <!-- 发布者信息：交易对方是谁、信誉如何，是"要不要交易"的依据 -->
             <div class="seller">
               <div class="seller-main">
                 <el-avatar :size="40">
@@ -115,7 +120,7 @@
                 </el-avatar>
                 <div>
                   <div class="seller-name">{{ product.sellerNickname || '匿名同学' }}</div>
-                  <div class="seller-sub">卖家</div>
+                  <div class="seller-sub">{{ product.publisherRoleLabel || '卖家' }}</div>
                 </div>
               </div>
               <div class="credit">
@@ -124,11 +129,14 @@
               </div>
             </div>
 
-            <!-- 操作区：P6 起「收藏商品」、P10 起「联系卖家」、P11 起「发起交易」全部接真实接口 -->
+            <!-- 操作区：P6 起「收藏商品」、P10 起「联系卖家」、P11 起「发起交易」全部接真实接口；
+                 2026-11-19 起文案随类型变化（求购帖：联系需求方 / 我要供货，接口与状态机完全一致） -->
             <div class="actions">
               <template v-if="isOwner">
-                <el-button type="primary" @click="router.push(`/products/${product.id}/edit`)">编辑商品</el-button>
-                <el-button @click="router.push('/products/my')">我的商品</el-button>
+                <el-button type="primary" @click="router.push(`/products/${product.id}/edit`)">
+                  编辑{{ isWant ? '需求' : '商品' }}
+                </el-button>
+                <el-button @click="router.push('/products/my')">我的{{ isWant ? '需求' : '商品' }}</el-button>
               </template>
               <template v-else>
                 <el-button
@@ -136,18 +144,18 @@
                   :loading="favLoading"
                   @click="handleFavorite"
                 >
-                  {{ product.favorited ? '已收藏' : '收藏商品' }}
+                  {{ product.favorited ? '已收藏' : (isWant ? '收藏需求' : '收藏商品') }}
                 </el-button>
                 <span class="fav-count">{{ product.favoriteCount ?? 0 }} 人收藏</span>
                 <el-button
                   :loading="contactLoading"
                   @click="handleContact"
                 >
-                  联系卖家
+                  联系{{ product.publisherRoleLabel || '卖家' }}
                 </el-button>
                 <!-- P11：真实行为。不能点时给"为什么不能点"的可读原因，而不是假按钮 -->
                 <el-tooltip v-if="!canStartTrade" :content="tradeDisabledReason" placement="top">
-                  <span><el-button type="primary" disabled>发起交易</el-button></span>
+                  <span><el-button type="primary" disabled>{{ startTradeLabel }}</el-button></span>
                 </el-tooltip>
                 <el-button
                   v-else
@@ -155,7 +163,7 @@
                   :loading="tradeLoading"
                   @click="handleStartTrade"
                 >
-                  发起交易
+                  {{ startTradeLabel }}
                 </el-button>
               </template>
             </div>
@@ -174,13 +182,63 @@
           <el-button link type="primary" size="small" @click="goTradeRecords">
             查看该商品的交易记录
           </el-button>
+          <!-- 2026-11-18 举报功能：举报入口刻意做成低调的链接（不是主操作按钮）——
+               举报是低频且需谨慎的动作，摆在"发起交易"旁边的按钮位上容易误点。
+               自己的商品不显示（后端也会 403 拒绝举报自己）。 -->
+          <template v-if="!isOwner">
+            <span class="link-sep">|</span>
+            <el-button link type="info" size="small" @click="openReport">举报该商品</el-button>
+          </template>
         </div>
+
+        <!-- 2026-11-18 举报功能：举报弹窗（选原因 + 补充说明）。
+             提交后只落一条「待处理」记录，商品照旧在售 —— 弹窗里明确说明，
+             避免用户以为点了就被下架。 -->
+        <el-dialog v-model="reportVisible" title="举报该商品" width="520px" :close-on-click-modal="false">
+          <div class="report-dialog">
+            <el-alert
+              type="info"
+              :closable="false"
+              show-icon
+              title="举报将提交给管理员人工处理，核实成立后商品会被下架。请如实描述，勿滥用举报。"
+            />
+            <div class="report-label">举报原因</div>
+            <el-select v-model="reportReason" placeholder="请选择举报原因" style="width: 100%">
+              <el-option
+                v-for="opt in REPORT_REASON_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <div class="report-label">补充说明（选填，≤500 字）</div>
+            <el-input
+              v-model="reportDesc"
+              type="textarea"
+              :rows="4"
+              maxlength="500"
+              show-word-limit
+              placeholder="具体哪里有问题？例如：描述写「全新未拆」，实际有明显使用痕迹"
+            />
+          </div>
+          <template #footer>
+            <el-button @click="reportVisible = false">取消</el-button>
+            <el-button
+              type="danger"
+              :loading="reportSubmitting"
+              :disabled="!reportReason"
+              @click="submitReport"
+            >
+              提交举报
+            </el-button>
+          </template>
+        </el-dialog>
 
         <el-divider />
 
         <div class="section">
-          <h3 class="section-title">商品描述</h3>
-          <p class="description">{{ product.description || '卖家没有填写商品描述' }}</p>
+          <h3 class="section-title">{{ isWant ? '需求说明' : '商品描述' }}</h3>
+          <p class="description">{{ product.description || (isWant ? '发布者没有填写需求说明' : '卖家没有填写商品描述') }}</p>
         </div>
       </el-card>
     </template>
@@ -217,6 +275,10 @@
  * 前者按商品发起/获取会话并跳聊天页；后者先建会话再发起交易（见 handleStartTrade）。
  * 不能点的时候给的是"为什么不能点"的可读原因（状态未公开 / 已售出 / 已有未取消的交易），
  * 而不是一个点不动的假按钮。
+ *
+ * 【2026-11-19 求购/需求广场】本页同时承载「求购帖详情」：
+ * 类型（productType）只影响**文案**（求购需求 / 期望价 / 需求方 / 我要供货），
+ * 收藏、会话、交易、可见性判断全部与出售帖共用同一套代码与后端接口。
  */
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -225,7 +287,8 @@ import { getProductDetail } from '@/api/product'
 import { addFavorite, removeFavorite } from '@/api/favorite'
 import { startConversation } from '@/api/conversation'
 import { createTrade, listTrades } from '@/api/trade'
-import { PRODUCT_STATUS, TRADE_STATUS } from '@/constants/enums'
+import { REPORT_REASON_OPTIONS, createReport } from '@/api/report'
+import { PRODUCT_STATUS, PRODUCT_TYPE, TRADE_STATUS } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
 import TradeCard from '@/components/TradeCard.vue'
 
@@ -260,6 +323,16 @@ const isPublic = computed(() => {
 })
 
 const isOwner = computed(() => Boolean(product.value) && store.userInfo?.id === product.value.userId)
+
+/**
+ * 是否求购需求帖（2026-11-19）。
+ * 只影响文案：求购帖里"发起交易"其实是"我要供货"，发布者是"需求方"，
+ * 但底层接口、状态机、并发控制与出售完全共用一套 —— 前端不做任何业务分支。
+ */
+const isWant = computed(() => product.value?.productType === PRODUCT_TYPE.WANT)
+/** 中性名词，用在"该{thing}正在交易中"这类句子，避免求购帖被叫成"商品" */
+const thing = computed(() => (isWant.value ? '需求' : '商品'))
+const startTradeLabel = computed(() => (isWant.value ? '我要供货' : '发起交易'))
 
 /** 拒绝原因只给本人与管理员看（它就是"为什么没通过"的说明，不该出现在公开页面） */
 const canSeeRejectReason = computed(
@@ -328,16 +401,16 @@ const canStartTrade = computed(
 /** 不能点的原因。要回答"为什么"，而不是只把按钮变灰（P6 失败态文案的同一原则）。 */
 const tradeDisabledReason = computed(() => {
   if (hasOpenTrade.value) {
-    return `你已对该商品发起过交易（${myTrade.value.statusLabel}），不能重复发起`
+    return `你已对该${thing.value}发起过交易（${myTrade.value.statusLabel}），不能重复发起`
   }
   const status = product.value?.status
   if (status === PRODUCT_STATUS.TRADING) {
-    return '该商品正在交易中，暂时无法再次发起交易'
+    return `该${thing.value}正在交易中，暂时无法再次发起交易`
   }
   if (status === PRODUCT_STATUS.SOLD) {
-    return '该商品已售出，无法发起交易'
+    return `该${thing.value}已成交，无法发起交易`
   }
-  return `该商品当前状态为「${product.value?.statusLabel || status}」，无法发起交易`
+  return `该${thing.value}当前状态为「${product.value?.statusLabel || status}」，无法发起交易`
 })
 
 function formatAmount(value) {
@@ -405,7 +478,9 @@ async function handleStartTrade() {
     const conv = await startConversation(product.value.id)
     const trade = await createTrade(conv.id, product.value.id)
     myTrade.value = trade
-    ElMessage.success(trade?.responseMessage || '交易已发起，等待卖家确认')
+    // 提示语按交易里"对方"的角色名生成：出售=等待卖家确认，求购=等待需求方确认
+    ElMessage.success(trade?.responseMessage
+      || `交易已发起，等待${trade?.peerRoleLabel || '对方'}确认`)
   } catch (e) {
     // 409（商品已售出/已有进行中交易）、403（不是买家）、410（会话或商品没了）等
     ElMessage.error(e.message || '发起交易失败')
@@ -464,6 +539,42 @@ function goLogin() {
 /** P12：跳到「我的交易」并按本商品收窄（列表页会读 ?productId= 作为筛选条件） */
 function goTradeRecords() {
   router.push({ path: '/trades', query: { productId: String(product.value.id) } })
+}
+
+// ---------------- 2026-11-18 举报功能 ----------------
+const reportVisible = ref(false)
+const reportReason = ref('')
+const reportDesc = ref('')
+const reportSubmitting = ref(false)
+
+function openReport() {
+  if (!store.isLogin) {
+    ElMessage.warning('请先登录后再举报')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  reportReason.value = ''
+  reportDesc.value = ''
+  reportVisible.value = true
+}
+
+async function submitReport() {
+  if (!reportReason.value) {
+    ElMessage.warning('请选择举报原因')
+    return
+  }
+  reportSubmitting.value = true
+  try {
+    const result = await createReport(product.value.id, reportReason.value, reportDesc.value)
+    // 提示语用后端 message 原文（「举报已提交，等待管理员处理」），前端不自行拼结论
+    ElMessage.success(result?.responseMessage || '举报已提交，等待管理员处理')
+    reportVisible.value = false
+  } catch (e) {
+    // 403（举报自己的商品）/ 409（重复举报）/ 410（商品没了）：直接展示后端文案
+    ElMessage.error(e.message || '举报失败，请稍后重试')
+  } finally {
+    reportSubmitting.value = false
+  }
 }
 
 /**
@@ -629,6 +740,17 @@ watch(product, (val) => {
   color: var(--cm-brand);
 }
 
+/* 求购帖的价格语义标签（期望价），与金额同一行 */
+.price-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #12b76a;
+  background: rgba(18, 183, 106, 0.1);
+  border-radius: var(--cm-radius-pill);
+  padding: 3px 9px;
+  align-self: center;
+}
+
 .original {
   font-size: 13px;
   color: #a8abb2;
@@ -715,6 +837,23 @@ watch(product, (val) => {
 /* P12：交易记录入口 */
 .trade-record-link {
   margin-top: 8px;
+}
+
+/* ---- 2026-11-18 举报功能 ---- */
+.link-sep {
+  margin: 0 6px;
+  color: #dcdfe6;
+}
+
+.report-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.report-label {
+  font-size: 14px;
+  color: #606266;
 }
 
 .section-title {

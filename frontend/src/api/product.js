@@ -28,17 +28,20 @@ export function createProduct(data) {
  * @param {object} params
  * @param {number} [params.pageNum=1]
  * @param {number} [params.pageSize=12]
+ * @param {string} [params.type]        SALE（出售，缺省）/ WANT（求购）—— 两个 tab 各查各的，互不串
  * @param {string} [params.keyword]    关键词，匹配商品名称或描述
  * @param {number} [params.categoryId] 分类（一级分类会自动包含其子分类）
  * @param {number} [params.minPrice]   最低价
  * @param {number} [params.maxPrice]   最高价
- * @param {string} [params.status]     仅允许 ON_SALE / TRADING（其它值后端 400）
+ * @param {string} [params.status]     仅允许 ON_SALE（2026-11-18 起交易中不再公开，其它值后端 400）
  * @param {string} [params.sort]       LATEST / PRICE_ASC / PRICE_DESC / VIEWS
  */
 export function listPublicProducts(params = {}) {
   const query = new URLSearchParams()
   query.set('pageNum', String(params.pageNum ?? 1))
   query.set('pageSize', String(params.pageSize ?? 12))
+  // 不传 type 时后端默认 SALE（与加字段前行为一致）；传 WANT 才查求购广场
+  if (params.type) query.set('type', params.type)
   if (params.keyword) query.set('keyword', params.keyword)
   if (params.categoryId) query.set('categoryId', String(params.categoryId))
   if (params.minPrice !== undefined && params.minPrice !== null && params.minPrice !== '') {
@@ -105,4 +108,13 @@ export function deleteProduct(id) {
  */
 export function getProductAudits(id) {
   return request.get(`/products/${id}/audits`)
+}
+
+/**
+ * 求购推荐（2026-11-20 迭代十五，契约 §8.2.1）：我在售的求购帖 × 商品广场在售出售帖。
+ * 返回 [{ want, matched[], similar[], matchCount }]；matched=关键词命中（主证据），
+ * similar=同分类补充。需登录。
+ */
+export function getWantRecommendations() {
+  return request.get('/products/want-recommendations')
 }

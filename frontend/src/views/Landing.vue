@@ -41,8 +41,18 @@
 
         <div class="hero-actions">
           <el-button type="primary" size="large" round @click="goMarket">浏览全部闲置</el-button>
+          <!-- 2026-11-19 求购/需求广场：需求驱动也是主链路，首页给一个直达入口 -->
+          <el-button size="large" round @click="goWantMarket">我要求购</el-button>
           <el-button size="large" round @click="goPublish">
             {{ store.isLogin ? '发布我的闲置' : '登录后发布' }}
+          </el-button>
+          <!-- 2026-11-18 迭代十一：首页常驻「我的消息」入口，有未读时挂红点（计数来自 messageStore，
+               与顶部导航头像徽标是同一份数字） -->
+          <el-button v-if="store.isLogin" size="large" round class="hero-msg-btn" @click="goMessages">
+            <span class="hero-msg-inner">
+              我的消息
+              <span v-if="messageStore.hasUnread" class="hero-msg-badge">{{ messageStore.unreadLabel }}</span>
+            </span>
           </el-button>
         </div>
 
@@ -169,9 +179,11 @@ import TextThree from '@/components/TextThree.vue'
 import LogoLoop from '@/components/LogoLoop.vue'
 import { listPublicProducts } from '@/api/product'
 import { useUserStore } from '@/stores/user'
+import { useMessageStore } from '@/stores/message'
 
 const router = useRouter()
 const store = useUserStore()
+const messageStore = useMessageStore()
 
 const keyword = ref('')
 const featured = ref([])
@@ -194,12 +206,21 @@ const steps = [
 function goMarket() {
   router.push('/market')
 }
+
+/** 求购广场（同一页面的「求购」tab，用 query 表达，可分享可回退） */
+function goWantMarket() {
+  router.push({ path: '/market', query: { type: 'WANT' } })
+}
 function goSearch() {
   const kw = keyword.value.trim()
   router.push(kw ? { path: '/market', query: { keyword: kw } } : { path: '/market' })
 }
 function goPublish() {
   router.push(store.isLogin ? '/publish' : '/login')
+}
+/** 首页「我的消息」入口：未登录先去登录，登录后回到消息列表 */
+function goMessages() {
+  router.push(store.isLogin ? '/conversations' : '/login')
 }
 function goDetail(item) {
   router.push(`/products/${item.id}`)
@@ -381,8 +402,31 @@ onMounted(async () => {
 .hero-actions {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 14px;
   margin-top: 28px;
+}
+
+/* 2026-11-18 迭代十一：首页「我的消息」入口与未读红点徽标 */
+.hero-msg-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-msg-badge {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .hero-meta {

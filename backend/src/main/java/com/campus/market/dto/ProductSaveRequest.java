@@ -1,6 +1,7 @@
 package com.campus.market.dto;
 
 import com.campus.market.enums.ProductCondition;
+import com.campus.market.enums.ProductType;
 import com.campus.market.enums.TradeMethod;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -35,6 +36,21 @@ import java.util.List;
  */
 @Data
 public class ProductSaveRequest {
+
+    /**
+     * 发布类型：SALE-出售 / WANT-求购需求，<b>不传即 SALE</b>（2026-11-19 求购/需求广场新增）。
+     *
+     * <p>WANT 的语义差异（其余字段与 SALE 完全一致，审核链路也不变）：
+     * <ul>
+     *   <li>{@link #price} 表示"期望价 / 预算"而不是售价；</li>
+     *   <li>图片 0~6 张均可（{@link #images} 可为空数组），无图时列表用占位图兜底；</li>
+     *   <li>审核通过后同样进 {@code ON_SALE}，出现在广场的「求购」tab。</li>
+     * </ul>
+     *
+     * <p><b>类型只在创建时确定</b>：编辑接口 {@code PUT /products/{id}} 传了不同的 type 会 409 ——
+     * 出售帖与求购帖的交易角色语义相反，中途改类型会让历史会话/交易的角色解释全部错位。
+     */
+    private ProductType type;
 
     @NotNull(message = "商品分类不能为空")
     private Long categoryId;

@@ -1,0 +1,22 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#1E4FA8', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'row' }}>
+    {/* 左侧大数字 */}
+    <Box style={{ width: 400, height: '100%', justifyContent: 'center', alignItems: 'center', borderRight: '2px solid rgba(255,255,255,0.25)' }}>
+      <Text style={{ fontFamily: 'Times New Roman', fontSize: 200, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1 }}>01</Text>
+      <Text style={{ fontSize: 22, color: '#C9D9F2', letterSpacing: 4, marginTop: 10 }}>PROBLEM &amp; POSITION</Text>
+    </Box>
+    {/* 右侧标题与要点 */}
+    <Box style={{ flex: 1, height: '100%', justifyContent: 'center', paddingLeft: 60, paddingRight: 60, flexDirection: 'column', gap: 24 }}>
+      <Text style={{ fontSize: 56, fontWeight: 'bold', color: '#FFFFFF' }}>问题与定位</Text>
+      <Box style={{ width: 70, height: 6, background: '#FFC107' }} />
+      <Text style={{ fontSize: 24, color: '#E8EFF8', lineHeight: 1.7 }}>
+        校园二手交易缺的不是发布入口，而是一套治理机制。
+      </Text>
+      <Box style={{ flexDirection: 'column', gap: 14, marginTop: 12 }}>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>六个真实痛点和六个设计决策一一对应</Text>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>规则的最终裁决权在后端，不在前端按钮上</Text>
+        <Text style={{ fontSize: 21, color: '#FFFFFF' }}>一句话定位：校园治理型平台，不是二手商城</Text>
+      </Box>
+    </Box>
+  </Box>
+</Slide>

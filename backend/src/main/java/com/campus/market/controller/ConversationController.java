@@ -78,4 +78,16 @@ public class ConversationController {
         conversationService.markRead(id);
         return Result.ok("已标记为已读", null);
     }
+
+    /**
+     * 我的未读消息总数（2026-11-18 迭代九：主页导航红点数据源）。
+     * <pre>GET /api/conversations/unread-count</pre>
+     * 口径：receiver_id = 当前用户 且 is_read = 0（跨全部会话合计）。
+     * <b>注意路由位置</b>：必须放在 {@code /{id}/...} 语义可覆盖之前没有冲突
+     * ——本路径是字面量 "unread-count"，不会被 {id} 吃掉（{id} 的接口都是两段路径）。
+     */
+    @GetMapping("/unread-count")
+    public Result<Long> unreadCount() {
+        return Result.ok(conversationService.unreadCount());
+    }
 }

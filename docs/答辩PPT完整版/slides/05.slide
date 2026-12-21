@@ -1,0 +1,52 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>01 · 问题与定位</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>六个真实痛点 → 六个设计决策</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 14, flexDirection: 'column' }}>
+      <Table
+        style={{ width: '100%', height: 470 }}
+        defaultTextStyle={{ fontSize: 17, textAlign: 'left', color: '#1A2230' }}
+        defaultCellStyle={{ border: { left: { width: 1, color: '#E5E7EB' }, right: { width: 1, color: '#E5E7EB' }, top: { width: 1, color: '#E5E7EB' }, bottom: { width: 1, color: '#E5E7EB' } } }}
+        cells={[
+          [
+            { text: '校园里的真实痛点', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+            { text: '导致的后果', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+            { text: '我们的对策（后端强制执行）', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+          ],
+          ['信息分散在群聊，几分钟被刷走', '卖家发十次，买家看一次', { text: '统一商品池 + 分类/关键词/价格筛选', textStyle: { color: '#1E4FA8' } }],
+          [
+            { text: '分类靠人喊，同一东西十种叫法', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '搜不到、找不到', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '两级分类树，实测 44 条（10 一级 + 34 二级）', textStyle: { color: '#1E4FA8' }, cellStyle: { background: { color: '#F7F9FC' } } },
+          ],
+          ['没有任何审核', '违禁品、代写代考、诈骗话术混入', { text: '发布即审核，未过审不进公开市场', textStyle: { color: '#1E4FA8' } }],
+          [
+            { text: '交易全靠私聊口头约定', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '一方反悔无从追溯', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '交易四态 + 状态机 + 交易记录', textStyle: { color: '#1E4FA8' }, cellStyle: { background: { color: '#F7F9FC' } } },
+          ],
+          ['没有评价与信誉', '无法判断对方是否靠谱', { text: '双向评价 + 后端统一重算信誉分', textStyle: { color: '#1E4FA8' } }],
+          [
+            { text: '管理员没有工具', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '只能删帖、无法统计', cellStyle: { background: { color: '#F7F9FC' } } },
+            { text: '后台审核/复核/交易/评价/统计工作区', textStyle: { color: '#1E4FA8' }, cellStyle: { background: { color: '#F7F9FC' } } },
+          ],
+        ]}
+      />
+      <Box style={{ height: 66, marginTop: 8, background: '#E8EFF8', borderRadius: 6, paddingLeft: 20, paddingRight: 20, justifyContent: 'center' }}>
+        <Text style={{ fontSize: 20, color: '#0E3F8C', fontWeight: 'bold' }}>左边是校园真实发生的事，右边不是「做了个页面」，而是一条可被后端强制执行的规则。</Text>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>05 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

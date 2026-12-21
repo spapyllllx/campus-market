@@ -1,0 +1,48 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>04 · 创新组 2 / 6</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>算法与规则：审核结果必须「讲得清」</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 18, flexDirection: 'column', gap: 16 }}>
+      {/* 十项检查 */}
+      <Box style={{ height: 150, background: '#E8EFF8', border: '1px solid #D6DCE5', borderRadius: 6, padding: 18, flexDirection: 'column', gap: 10 }}>
+        <Text style={{ fontSize: 21, fontWeight: 'bold', color: '#1E4FA8' }}>十项检查，覆盖内容 / 交易 / 匹配 / 完整度四个维度 核心</Text>
+        <Box style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {['1 违禁内容', '2 欺诈话术', '3 站外联系方式', '4 异常价格', '5 价格与描述不匹配', '6 信息完整度', '7 图片', '8 疑似话术', '9 无关信息', '10 标题描述匹配'].map((t, i) => (
+            <Box key={i} style={{ height: 34, background: i === 0 ? '#1E4FA8' : '#FFFFFF', border: '1px solid #D6DCE5', borderRadius: 4, paddingLeft: 12, paddingRight: 12, justifyContent: 'center' }}>
+              <Text style={{ fontSize: 15, color: i === 0 ? '#FFFFFF' : '#1A2230' }}>{t}</Text>
+            </Box>
+          ))}
+        </Box>
+        <Text style={{ fontSize: 16, color: '#4A5568' }}>五类词表实打实落库 + 手机号正则；阻断项排最前，让 REJECT 的 reasons[0] 永远是最严重的原因。</Text>
+      </Box>
+      {/* 下半三卡 */}
+      <Box style={{ flex: 1, flexDirection: 'row', gap: 16 }}>
+        {[
+          { n: '07', t: '阈值统一收口', d: 'RiskLevel.fromScore() 是唯一阈值持有者：低于 30 低、30~69 中、70 及以上 高。前端一行阈值都没有——核心阈值不散落。', code: '低于 30 / 30~69 / 70 及以上' },
+          { n: '08', t: '审核确定性可断言', d: '规则引擎除日志外无副作用，不读时钟、不取随机数。同一输入两次调用结果完全相等，能被单元测试钉死。', code: '同输入必同输出' },
+          { n: '09', t: '一接口两实现按配置装配', d: '@ConditionalOnProperty 按 provider 切换 rule-engine / ai。切真实模型时，状态机、落库、双表留痕一行都不用改。', code: 'provider: rule-engine' },
+        ].map(it => (
+          <Box key={it.n} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, padding: 20, flexDirection: 'column', gap: 10 }}>
+            <Text style={{ fontSize: 18, color: '#1E4FA8', fontWeight: 'bold' }}>{it.n}</Text>
+            <Text style={{ fontSize: 21, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+            <Text style={{ fontSize: 17, color: '#4A5568', lineHeight: 1.5 }}>{it.d}</Text>
+            <Box style={{ background: '#E8EFF8', borderRadius: 4, padding: 6, paddingLeft: 10, marginTop: 'auto' }}>
+              <Text style={{ fontSize: 14, color: '#0E3F8C', fontWeight: 'bold' }}>{it.code}</Text>
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>17 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

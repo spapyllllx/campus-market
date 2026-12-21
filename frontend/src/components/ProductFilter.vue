@@ -11,7 +11,7 @@
           v-model="form.keyword"
           class="search-input"
           type="text"
-          placeholder="搜索商品名称或描述"
+          :placeholder="isWant ? '搜索求购需求（物品 / 用途）' : '搜索商品名称或描述'"
           @keyup.enter="handleSearch"
         />
         <el-button type="primary" :loading="loading" class="search-btn" @click="handleSearch">
@@ -27,9 +27,9 @@
         </div>
       </div>
 
-      <!-- 价格区间 -->
+      <!-- 价格区间（求购 tab 下语义是"预算区间"，筛选逻辑与出售完全一致） -->
       <div class="field">
-        <span class="field-label">价格</span>
+        <span class="field-label">{{ isWant ? '预算' : '价格' }}</span>
         <div class="field-control price-range">
           <el-input-number
             v-model="form.minPrice"
@@ -104,28 +104,35 @@
  *    点击即筛选，视觉更出彩、移动端也更友好；分类仍用级联选择器（下拉已全局精修）。
  *  - 全部筛选语义与 emit 接口保持原样，页面层（ProductMarket）零改动。
  */
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import CategorySelect from '@/components/CategorySelect.vue'
-import { PRODUCT_SORT, PRODUCT_STATUS } from '@/constants/enums'
+import { PRODUCT_SORT, PRODUCT_STATUS, PRODUCT_TYPE } from '@/constants/enums'
 
 const props = defineProps({
   modelValue: { type: Object, default: () => ({}) },
-  loading: { type: Boolean, default: false }
+  loading: { type: Boolean, default: false },
+  /** 当前 tab：SALE-出售 / WANT-求购（只影响文案，不影响筛选语义） */
+  type: { type: String, default: PRODUCT_TYPE.SALE }
 })
 
 const emit = defineEmits(['search'])
 
+/** 求购 tab 下"价格"叫"预算"、"搜索商品"叫"搜索求购需求" —— 同一套筛选，两种业务语言 */
+const isWant = computed(() => props.type === PRODUCT_TYPE.WANT)
+
 const STATUS_OPTS = [
   { label: '全部', value: '' },
-  { label: '在售', value: PRODUCT_STATUS.ON_SALE },
-  { label: '交易中', value: PRODUCT_STATUS.TRADING }
+  { label: '在售', value: PRODUCT_STATUS.ON_SALE }
 ]
+// 2026-11-18 起「交易中」不再对广场公开（仅买卖双方可见），筛选项随之移除
 
 const SORT_OPTS = [
   { label: '最新', value: PRODUCT_SORT.LATEST },
   { label: '价格↑', value: PRODUCT_SORT.PRICE_ASC },
   { label: '价格↓', value: PRODUCT_SORT.PRICE_DESC },
-  { label: '最热', value: PRODUCT_SORT.POPULAR }
+  // 原为 PRODUCT_SORT.POPULAR —— 该键在 enums.js 里不存在（后端叫 VIEWS），
+  // 会导致"最热"传 undefined、静默退化成"最新"。顺手对齐成真实枚举值。
+  { label: '最热', value: PRODUCT_SORT.VIEWS }
 ]
 
 const EMPTY = {

@@ -26,10 +26,10 @@ public class AdminStatsVO {
 
     /* ---- 商品 ---- */
 
-    /** 商品总数（不含逻辑删除） */
+    /** 商品总数（不含逻辑删除，含出售 + 求购） */
     private Long productTotal;
 
-    /** 在售商品数（ON_SALE） */
+    /** 在售商品数（ON_SALE，含正在求购） */
     private Long productOnSale;
 
     /** 待审核商品数（PENDING_REVIEW / AI_REVIEWING，审核链路中尚未出结论） */
@@ -37,6 +37,20 @@ public class AdminStatsVO {
 
     /** 待人工审核商品数（MANUAL_REVIEW，按商品状态计） */
     private Long productManualReview;
+
+    // ---- 2026-11-19（spapy 要求）：商品口径按出售 / 求购拆分（迭代十四遗留项）----
+
+    /** 出售商品总数（product_type = SALE） */
+    private Long saleProductTotal;
+
+    /** 求购需求总数（product_type = WANT） */
+    private Long wantProductTotal;
+
+    /** 在售出售商品数（SALE + ON_SALE） */
+    private Long saleOnSale;
+
+    /** 正在求购数（WANT + ON_SALE） */
+    private Long wantOnSale;
 
     /* ---- 交易 ---- */
 

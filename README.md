@@ -26,9 +26,11 @@
 |---|---|
 | 前端 dev server | 5173 |
 | 后端 API | 8081（上下文 `/api`） |
-| MySQL | 13308（映射到容器 3306） |
+| MySQL | 13481（映射到容器 3306，由 `docker/.env` 的 `MYSQL_PORT` 控制） |
 
-> MySQL 之所以用 13308：本机 3306 已被 Windows 服务版 MySQL 占用，3307–3406 整段被 Windows 系统预留端口（netsh excludedportrange）占用，故改用 13308。
+> MySQL 端口变迁：3308 → 13308 → 13481。原因都是本机 Windows 动态保留端口段（`netsh excludedportrange`）把旧端口圈进去，Docker 绑定时报
+> `bind: An attempt was made to access a socket in a way forbidden by its access permissions`。
+> 起容器前可先查排除段：`netsh interface ipv4 show excludedportrange protocol=tcp`，若当前端口落入排除段，改 `docker/.env` 的 `MYSQL_PORT` 与 `DB_PORT`（两者必须一致）即可，无需改 compose 与代码。
 
 ---
 
@@ -67,8 +69,8 @@ docker ps --filter name=campus-market-mysql
 然后建表并初始化基础分类（两个脚本都可重复执行，不会丢数据）：
 
 ```bash
-mysql -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/schema.sql
-mysql -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/init_data.sql
+mysql -h127.0.0.1 -P13481 -ucampus_app -p campus_market < database/schema.sql
+mysql -h127.0.0.1 -P13481 -ucampus_app -p campus_market < database/init_data.sql
 ```
 
 预期：12 张表 + 44 条分类（10 个一级 + 34 个二级）。
@@ -76,7 +78,7 @@ mysql -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/init_data.sql
 ### 1.1 数据库一键自检
 
 ```bash
-mysql --force -h127.0.0.1 -P13308 -ucampus_app -p campus_market < database/_probe_constraints.sql
+mysql --force -h127.0.0.1 -P13481 -ucampus_app -p campus_market < database/_probe_constraints.sql
 ```
 
 该脚本故意触发全部唯一约束 / CHECK / 外键，验证它们真的生效，最后回滚不留数据。
@@ -169,6 +171,7 @@ npm run dev
 | `docs/接口契约.md` | 公共契约（API / 状态枚举 / Agent 输出格式 / 数据字典） |
 | `docs/演示手册.md` | P17 演示分镜 + 串词（12 张主链路截图对应四十五条演示流程） |
 | `docs/答辩材料.md` | P17 答辩要点（架构 / 闭环 / AI 定位 / 数据一致性 / 验收清单） |
+| `docs/系统讲解终稿.md` | **整场讲解稿（定稿）**：25 条创新点 + 四视角优点 + 证据墙 + 15 条追问应答 + 8/12/15 分钟裁剪方案 |
 | `docs/迭代记录.md` | **三次迭代交付台账**（P0–P17 与 09-28 界面重构的迭代映射 + 证据；课程"三次迭代"要求对着这份讲） |
 | `docs/用户故事地图.md` | 47 条用户故事 + 8 段旅程的横向地图、纵向迭代切分 |
 | `docs/产品Backlog.md` | 48 条可执行条目（优先级 / 迭代 / 验收标准 / 实现证据）+ 未交付待办 |

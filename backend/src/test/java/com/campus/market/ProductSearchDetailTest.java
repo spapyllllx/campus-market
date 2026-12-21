@@ -42,7 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       → {@link #nonPublicProductsNeverAppearInPublicList}
  *       （这是 P4 留下来、明确要求在 P5 补上的那个验收口子）；</li>
  *   <li><b>已售出商品与在售区分展示</b> → 同上：{@code SOLD} 不在公开列表，
- *       只有 {@code ON_SALE / TRADING} 出现，且 {@code status} 参数带中文文案供前端区分；</li>
+ *       只有 {@code ON_SALE} 出现（2026-11-18 起交易中也已收紧，仅买卖双方可见），
+ *       且 {@code status} 参数带中文文案供前端区分；</li>
  *   <li><b>搜索无结果为正常空态</b> → {@link #searchFilterSortAndPaging}
  *       （断言 {@code records=[]}、{@code total=0}，而不是 404/500）；</li>
  *   <li><b>非公开商品的访问控制</b> → {@link #guestAndOtherUserCanOpenPublicDetail}
@@ -52,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ol>
  *
  * <p>另外覆盖任务书点名的风险："公开列表误把未审核商品查出来" ——
- * 用"造出全部 10 种状态的商品，再断言公开列表只返回其中 4 条公开的"来锁死。
+ * 用"造出全部 10 种状态的商品，再断言公开列表只返回其中 3 条公开的"来锁死。
  *
  * <p><b>测试隔离手段</b>：数据库在本机是长期运行的（不是内存库），
  * 其他测试类/冒烟脚本可能留下数据，所以本类给每件商品都在标题里塞了一个
@@ -157,7 +158,7 @@ class ProductSearchDetailTest {
      * 任务书①与 P4 明确留下的验收项：<b>公开列表里绝不能出现非公开商品</b>。
      *
      * <p>做法：把 10 种商品状态全部造出来，再用公开列表按本次运行的唯一 TAG 查一遍，
-     * 断言<b>返回的 id 集合恰好等于"在售 + 交易中"那 3 件</b>。
+     * 断言<b>返回的 id 集合恰好等于"在售"那 3 件</b>（2026-11-18 起交易中不再公开）。
      * 只断言"没有 PENDING_REVIEW 一条"是不够的 —— 漏掉 SOLD / OFF_SHELF 同样是缺陷。
      */
     @Test
@@ -189,7 +190,7 @@ class ProductSearchDetailTest {
                 "SELECT status FROM product WHERE id = ?", String.class, pendingId),
                 "已显式造出待审核态（P7 发布即同步审核）");
 
-        expectedPublicIds = new HashSet<>(List.of(onSaleCheapId, onSaleMidId, onSaleExpensiveId, tradingId));
+        expectedPublicIds = new HashSet<>(List.of(onSaleCheapId, onSaleMidId, onSaleExpensiveId));
 
         // ---------- 核心断言：公开列表（匿名游客）只返回公开商品 ----------
         Map<String, Object> q = new LinkedHashMap<>();
@@ -199,15 +200,14 @@ class ProductSearchDetailTest {
 
         Set<Long> returned = idsOf(page);
         assertEquals(expectedPublicIds, returned,
-                "公开列表必须只含 在售/交易中 的商品；实际返回：" + returned);
-        assertEquals(4L, ((Number) page.get("total")).longValue(), "关键词命中总数应为 4");
+                "公开列表必须只含 在售 的商品（交易中已收紧为仅买卖双方可见）；实际返回：" + returned);
+        assertEquals(3L, ((Number) page.get("total")).longValue(), "关键词命中总数应为 3");
 
         // 逐条确认没有"非公开状态"混进来（并顺带确认状态中文文案存在）
         for (Object item : asList(page.get("records"))) {
             Map<?, ?> vo = (Map<?, ?>) item;
             String status = String.valueOf(vo.get("status"));
-            assertTrue("ON_SALE".equals(status) || "TRADING".equals(status),
-                    "公开列表出现了非公开状态：" + status);
+            assertEquals("ON_SALE", status, "公开列表出现了非公开状态：" + status);
             assertNotNull(vo.get("statusLabel"), "状态必须带中文文案（前端不自行翻译枚举）");
             assertNotNull(vo.get("categoryName"), "列表应带分类名（一次 IN 查询批量填充）");
         }
@@ -221,14 +221,9 @@ class ProductSearchDetailTest {
         assertEquals(Set.of(onSaleCheapId, onSaleMidId, onSaleExpensiveId), onSaleIds,
                 "status=ON_SALE 应只返回 3 件在售商品");
 
-        Map<String, Object> onlyTrading = new LinkedHashMap<>();
-        onlyTrading.put("keyword", TAG);
-        onlyTrading.put("status", "TRADING");
-        Set<Long> tradingIds = idsOf(asMap(data(getQueried("/products", onlyTrading, null))));
-        assertEquals(Set.of(tradingId), tradingIds, "status=TRADING 应只返回 1 件交易中商品");
-
         // ---------- 关键防线：不允许用 status 参数把非公开商品"筛"出来 ----------
-        for (String illegal : List.of("PENDING_REVIEW", "REJECTED", "MANUAL_REVIEW", "SOLD", "OFF_SHELF", "DRAFT")) {
+        // （2026-11-18 起交易中也不再公开，TRADING 与其余非公开状态同样 400）
+        for (String illegal : List.of("PENDING_REVIEW", "REJECTED", "MANUAL_REVIEW", "SOLD", "OFF_SHELF", "DRAFT", "TRADING")) {
             Map<String, Object> bad = new LinkedHashMap<>();
             bad.put("keyword", TAG);
             bad.put("status", illegal);
@@ -292,8 +287,16 @@ class ProductSearchDetailTest {
         assertEquals(HttpStatus.OK, get("/products/" + onSaleExpensiveId, tokenA).getStatusCode(), "本人可见");
         assertEquals(HttpStatus.OK, get("/products/" + onSaleExpensiveId, tokenAdmin).getStatusCode(), "管理员可见");
 
-        // 交易中的商品同样公开可见（前端据此展示"交易中"角标）
-        assertEquals(HttpStatus.OK, get("/products/" + tradingId, null).getStatusCode(), "交易中商品也应可见");
+        // 交易中的商品（2026-11-18 迭代十一）仅买卖双方/管理员可见：游客/他人一律 404（隐私 by 404）、本人 200
+        // （本用例未为 tradingId 造 active 交易，参与方豁免的正向用例在 TradeFlowTest 里）
+        assertEquals(HttpStatus.NOT_FOUND, get("/products/" + tradingId, null).getStatusCode(),
+                "交易中商品游客应 404（不暴露存在性）");
+        assertEquals(HttpStatus.NOT_FOUND, get("/products/" + tradingId, tokenB).getStatusCode(),
+                "交易中商品他人应 404（不暴露存在性）");
+        assertEquals(HttpStatus.OK, get("/products/" + tradingId, tokenA).getStatusCode(),
+                "交易中商品卖家本人应 200");
+        assertEquals(HttpStatus.OK, get("/products/" + tradingId, tokenAdmin).getStatusCode(),
+                "交易中商品管理员应 200");
 
         // ---------- 非公开商品：访问控制 ----------
         for (Long hidden : List.of(pendingId, rejectedId, manualId, offShelfId, soldId)) {
@@ -384,12 +387,12 @@ class ProductSearchDetailTest {
 
         // ---------- 分类筛选：子分类 ----------
         Map<?, ?> byChild = asMap(data(getQueried("/products", twoParams("keyword", TAG, "categoryId", childA), null)));
-        assertEquals(Set.of(onSaleMidId, onSaleExpensiveId, tradingId), idsOf(byChild),
-                "按二级分类筛选应返回该分类在售/交易中的商品");
+        assertEquals(Set.of(onSaleMidId, onSaleExpensiveId), idsOf(byChild),
+                "按二级分类筛选应返回该分类在售的商品（交易中不再公开）");
 
         // ---------- 分类筛选：一级分类要能带出子分类的商品 ----------
         Map<?, ?> byParent = asMap(data(getQueried("/products", twoParams("keyword", TAG, "categoryId", parentA), null)));
-        assertEquals(Set.of(onSaleMidId, onSaleExpensiveId, tradingId), idsOf(byParent),
+        assertEquals(Set.of(onSaleMidId, onSaleExpensiveId), idsOf(byParent),
                 "点一级分类应带出其子分类下的商品，否则用户点进去永远是空列表");
 
         Map<?, ?> byOtherChild = asMap(data(
@@ -416,23 +419,22 @@ class ProductSearchDetailTest {
         // 「最新」= create_time 倒序，并以 id 倒序兜底。
         // 注意 create_time 在 MySQL 里是 DATETIME（秒级），本次创建的 9 件商品很可能同秒，
         // 所以这条断言实际考的是"兜底键有没有生效"——没有兜底键时同秒记录的顺序是不确定的。
-        assertEquals(List.of(tradingId, onSaleExpensiveId, onSaleMidId, onSaleCheapId),
+        assertEquals(List.of(onSaleExpensiveId, onSaleMidId, onSaleCheapId),
                 idsInOrder(asMap(data(getQueried("/products", sorted("LATEST"), null)))),
                 "默认/最新排序：后发布的在前");
 
-        assertEquals(List.of(45d, 150d, 300d, 800d),
+        assertEquals(List.of(45d, 150d, 300d),
                 pricesOf(asMap(data(getQueried("/products", sorted("PRICE_ASC"), null)))),
                 "价格升序");
-        assertEquals(List.of(800d, 300d, 150d, 45d),
+        assertEquals(List.of(300d, 150d, 45d),
                 pricesOf(asMap(data(getQueried("/products", sorted("PRICE_DESC"), null)))),
                 "价格降序");
 
-        // 浏览量排序：给四件公开商品指定不同的浏览量
+        // 浏览量排序：给三件公开商品指定不同的浏览量
         jdbcTemplate.update("UPDATE product SET view_count = 5 WHERE id = ?", onSaleCheapId);
         jdbcTemplate.update("UPDATE product SET view_count = 99 WHERE id = ?", onSaleMidId);
         jdbcTemplate.update("UPDATE product SET view_count = 1 WHERE id = ?", onSaleExpensiveId);
-        jdbcTemplate.update("UPDATE product SET view_count = 7 WHERE id = ?", tradingId);
-        assertEquals(List.of(onSaleMidId, tradingId, onSaleCheapId, onSaleExpensiveId),
+        assertEquals(List.of(onSaleMidId, onSaleCheapId, onSaleExpensiveId),
                 idsInOrder(asMap(data(getQueried("/products", sorted("VIEWS"), null)))),
                 "最多浏览排序（view_count 倒序）");
 
@@ -444,14 +446,14 @@ class ProductSearchDetailTest {
         page1.put("pageSize", "2");
         Map<?, ?> p1 = asMap(data(getQueried("/products", page1, null)));
         assertEquals(2L, ((Number) p1.get("pageSize")).longValue());
-        assertEquals(4L, ((Number) p1.get("total")).longValue(), "总记录数不受分页影响");
-        assertEquals(2L, ((Number) p1.get("pages")).longValue(), "4 条 / 每页 2 条 = 2 页");
+        assertEquals(3L, ((Number) p1.get("total")).longValue(), "总记录数不受分页影响");
+        assertEquals(2L, ((Number) p1.get("pages")).longValue(), "3 条 / 每页 2 条 = 2 页");
         assertEquals(List.of(45d, 150d), pricesOf(p1), "第 1 页应是最便宜的两件");
 
         Map<String, Object> page2 = new LinkedHashMap<>(page1);
         page2.put("pageNum", "2");
-        assertEquals(List.of(300d, 800d), pricesOf(asMap(data(getQueried("/products", page2, null)))),
-                "第 2 页应是剩下两件，且两页之间不重不漏");
+        assertEquals(List.of(300d), pricesOf(asMap(data(getQueried("/products", page2, null)))),
+                "第 2 页应是剩下那件，且两页之间不重不漏");
 
         // pageSize 超上限应被收敛到 100（不是报错）
         Map<String, Object> big = new LinkedHashMap<>();

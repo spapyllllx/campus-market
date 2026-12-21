@@ -1,0 +1,44 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>02 · 系统全景</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>数据模型：15 张表按业务域记，不背名字</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 14, flexDirection: 'column' }}>
+      <Table
+        style={{ width: '100%', height: 470 }}
+        defaultTextStyle={{ fontSize: 17, textAlign: 'left', color: '#1A2230' }}
+        defaultCellStyle={{ border: { left: { width: 1, color: '#E5E7EB' }, right: { width: 1, color: '#E5E7EB' }, top: { width: 1, color: '#E5E7EB' }, bottom: { width: 1, color: '#E5E7EB' } } }}
+        cells={[
+          [
+            { text: '业务域', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+            { text: '表', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+            { text: '一句话职责', textStyle: { bold: true, color: '#FFFFFF', fontSize: 18 }, cellStyle: { background: { color: '#0E3F8C' } } },
+          ],
+          ['身份', 'user', '账号、角色、BCrypt 口令、逻辑删除'],
+          [{ text: '归类', cellStyle: { background: { color: '#F7F9FC' } } }, { text: 'category', cellStyle: { background: { color: '#F7F9FC' } } }, { text: '两级分类树，44 条', cellStyle: { background: { color: '#F7F9FC' } } }],
+          ['商品', 'product / product_image', '商品主体（10 态状态）+ 图片'],
+          [{ text: '互动', cellStyle: { background: { color: '#F7F9FC' } } }, { text: 'favorite', cellStyle: { background: { color: '#F7F9FC' } } }, { text: '收藏，唯一键防重复', cellStyle: { background: { color: '#F7F9FC' } } }],
+          ['沟通', 'conversation / message', '会话（商品×买家唯一）+ 消息'],
+          [{ text: '交易', cellStyle: { background: { color: '#F7F9FC' } } }, { text: 'trade', cellStyle: { background: { color: '#F7F9FC' } } }, { text: '交易主体（5 态），价格快照', cellStyle: { background: { color: '#F7F9FC' } } }],
+          ['评价', 'review', '双向评价（交易×评价人唯一）'],
+          [{ text: '信用', cellStyle: { background: { color: '#F7F9FC' } } }, { text: 'user_credit / credit_log', cellStyle: { background: { color: '#F7F9FC' } } }, { text: '信誉分独立成表 + 调分日志', cellStyle: { background: { color: '#F7F9FC' } } }],
+          ['审核', 'product_audit + agent_audit_log', '结论/人工意见 + Agent 原始输出/失败根因'],
+          [{ text: '治理', cellStyle: { background: { color: '#F7F9FC' } } }, { text: 'report / trade_evidence', cellStyle: { background: { color: '#F7F9FC' } } }, { text: '商品举报 + 违约/售后证据', cellStyle: { background: { color: '#F7F9FC' } } }],
+        ]}
+      />
+      <Box style={{ height: 66, marginTop: 8, background: '#E8EFF8', borderRadius: 6, paddingLeft: 20, paddingRight: 20, justifyContent: 'center' }}>
+        <Text style={{ fontSize: 19, color: '#0E3F8C', fontWeight: 'bold' }}>两个审核表分开：一个回答「最后怎么处理的」，一个回答「AI 当时到底输出了什么」——合成一张就无法追责。</Text>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>10 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

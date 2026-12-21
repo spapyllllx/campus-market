@@ -8,6 +8,7 @@ import com.campus.market.dto.ProductQuery;
 import com.campus.market.dto.ProductSaveRequest;
 import com.campus.market.dto.ProductStatusUpdateRequest;
 import com.campus.market.dto.ProductVO;
+import com.campus.market.dto.WantRecommendVO;
 import com.campus.market.enums.ProductStatus;
 import com.campus.market.service.ProductAuditService;
 import com.campus.market.service.ProductService;
@@ -66,9 +67,13 @@ public class ProductController {
      *       &amp;status=ON_SALE&amp;sort=PRICE_ASC
      * </pre>
      *
-     * <p>返回的<b>永远只是公开商品池</b>（在售 / 交易中），
-     * 待审核、AI审核中、审核拒绝、人工复核中、已下架、已售出都不会出现；
-     * {@code status} 参数只能在这两个状态之间收窄，传别的值 → 400。
+     * <p>返回的<b>永远只是公开商品池</b>（2026-11-18 起只剩「在售」{@code ON_SALE}），
+     * 待审核、AI审核中、审核拒绝、人工复核中、已下架、已售出、<b>交易中</b>都不会出现；
+     * {@code status} 参数只能收窄到「在售」，传别的值 → 400。
+     *
+     * <p>「交易中」不再公开是迭代十一（确认即占用）的配套决策：卖家确认交易后商品归为
+     * 双方的私域，只对属主、成交买家、管理员可见，其余人详情 404 —— 列表必须与详情同一口径，
+     * 否则会出现"列表里点进去 404"的割裂。
      */
     @GetMapping
     public Result<PageResult<ProductVO>> listPublic(ProductQuery query) {
@@ -110,12 +115,24 @@ public class ProductController {
     }
 
     /**
+     * 求购推荐（2026-11-20 迭代十五，接口契约 §8.2.1）：我在售的求购帖 × 商品广场在售出售帖的匹配。
+     * <p>需登录；两段路径，不会落入 {@code /{id}} 模板，也不在公开白名单 —— 落 {@code authenticated()}。
+     */
+    @GetMapping("/want-recommendations")
+    public Result<List<WantRecommendVO>> wantRecommendations() {
+        return Result.ok(productService.wantRecommendations());
+    }
+
+    /**
      * 商品详情。
      *
      * <p><b>P5 起可见性随商品状态变化</b>（不再一律"仅本人或管理员"）：
-     * 在售 / 交易中的商品<b>任何人可看，含未登录游客</b>；
-     * 其余状态（待审核 / 审核拒绝 / 人工复核中 / 已售出 / 已下架…）仅本人与管理员可见
-     * （游客 401、他人 403）。公开商品的非本人访问会让浏览量 +1。
+     * 「在售」商品<b>任何人可看，含未登录游客</b>（会让浏览量 +1）；
+     * 「交易中」商品（2026-11-18 迭代十一起）<b>只对属主、成交买家、管理员可见</b>，
+     * 其余登录用户与游客一律 <b>404</b> —— 用"资源不存在"而不是 403，
+     * 是为了不向无关的人暴露"这件商品正在被别人交易"这一事实；
+     * 其余状态（待审核 / 审核拒绝 / 人工复核中 / 已售出 / 已下架…）仍按归属判定
+     * （游客 401、他人 403）。
      */
     @GetMapping("/{id}")
     public Result<ProductVO> detail(@PathVariable Long id) {
@@ -188,17 +205,23 @@ public class ProductController {
         if (status == null) {
             return "操作成功";
         }
+        // 2026-11-19 求购广场：求购帖与出售帖走同一条审核链路，但面向用户的话术不同
+        // （"商品已上架"对一条求购需求是错的），这里按类型换措辞，判断逻辑完全共用。
+        boolean want = vo.getProductType() == com.campus.market.enums.ProductType.WANT;
+        String thing = want ? "需求" : "商品";
         return switch (status) {
-            case ON_SALE -> "商品已通过审核，已上架到公开市场";
+            case ON_SALE -> want
+                    ? "求购需求已通过审核，已进入求购广场"
+                    : "商品已通过审核，已上架到公开市场";
             case REJECTED -> {
                 String reason = vo.getRejectReason();
                 yield (reason == null || reason.isBlank())
-                        ? "商品未通过审核，请修改后重新提交"
-                        : "商品未通过审核：" + reason;
+                        ? thing + "未通过审核，请修改后重新提交"
+                        : thing + "未通过审核：" + reason;
             }
-            case MANUAL_REVIEW -> "商品已提交人工复核，请等待管理员处理";
-            case OFF_SHELF -> "商品已下架";
-            case PENDING_REVIEW, AI_REVIEWING -> "商品已提交，正在等待平台审核";
+            case MANUAL_REVIEW -> thing + "已提交人工复核，请等待管理员处理";
+            case OFF_SHELF -> thing + "已下架";
+            case PENDING_REVIEW, AI_REVIEWING -> thing + "已提交，正在等待平台审核";
             default -> "操作成功";
         };
     }

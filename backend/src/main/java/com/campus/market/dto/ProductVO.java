@@ -3,6 +3,7 @@ package com.campus.market.dto;
 import com.campus.market.entity.Product;
 import com.campus.market.enums.ProductCondition;
 import com.campus.market.enums.ProductStatus;
+import com.campus.market.enums.ProductType;
 import com.campus.market.enums.TradeMethod;
 import lombok.Data;
 
@@ -28,6 +29,24 @@ public class ProductVO {
     private Long categoryId;
 
     private String categoryName;
+
+    /**
+     * 发布类型：SALE-出售 / WANT-求购（2026-11-19 求购广场新增）。
+     *
+     * <p>与 {@link #productTypeLabel} / {@link #priceLabel} 一起下发，
+     * 前端据此决定角标、价格前缀与动作文案，<b>不自行按类型拼中文</b>
+     * （与"状态一律成对返回枚举与中文"同一条纪律）。
+     */
+    private ProductType productType;
+
+    /** 类型中文：出售 / 求购 */
+    private String productTypeLabel;
+
+    /** 价格语义：售价（SALE） / 期望价（WANT）—— 前端直接拼在金额前，不自行判断类型 */
+    private String priceLabel;
+
+    /** 发布者在本类型下的角色名：卖家（SALE） / 需求方（WANT） */
+    private String publisherRoleLabel;
 
     private String title;
 
@@ -111,6 +130,12 @@ public class ProductVO {
         vo.setId(product.getId());
         vo.setUserId(product.getUserId());
         vo.setCategoryId(product.getCategoryId());
+        // 历史数据（含测试里手工 new 出来的实体）可能没有类型 → 按 SALE 兜底，与数据库 DEFAULT 一致
+        ProductType type = ProductType.defaultIfNull(product.getProductType());
+        vo.setProductType(type);
+        vo.setProductTypeLabel(type.getLabel());
+        vo.setPriceLabel(type.priceLabel());
+        vo.setPublisherRoleLabel(type.sellerRoleLabel());
         vo.setTitle(product.getTitle());
         vo.setDescription(product.getDescription());
         vo.setPrice(product.getPrice());
@@ -122,12 +147,32 @@ public class ProductVO {
         vo.setTradeLocation(product.getTradeLocation());
         vo.setCoverImage(product.getCoverImage());
         vo.setStatus(product.getStatus());
-        vo.setStatusLabel(product.getStatus() == null ? null : product.getStatus().getLabel());
+        // 2026-11-19（spapy 截图反馈）：求购帖在售状态显示「正在求购」而非「在售」——
+        // "在售"是出售语境的词，求购帖挂着它会让发布者与围观者都误解。
+        // 状态枚举与流转关系不变，只按类型换展示文案（与 priceLabel / publisherRoleLabel 同一套口径）。
+        vo.setStatusLabel(statusLabelOf(type, product.getStatus()));
         vo.setRejectReason(product.getRejectReason());
         vo.setViewCount(product.getViewCount());
         vo.setFavoriteCount(product.getFavoriteCount());
         vo.setCreateTime(product.getCreateTime());
         vo.setUpdateTime(product.getUpdateTime());
         return vo;
+    }
+
+    /**
+     * 状态展示文案（按商品类型换词，2026-11-19 求购/需求广场新增）。
+     *
+     * <p>目前只有一处差异：求购帖的 {@code ON_SALE} 显示「正在求购」（出售语境的"在售"
+     * 对需求帖是错词）。其余状态两类型共用同一文案；后续若要给求购的 SOLD/TRADING
+     * 单独换词（如"已成交"），也收口在这一个方法里。</p>
+     */
+    public static String statusLabelOf(ProductType type, ProductStatus status) {
+        if (status == null) {
+            return null;
+        }
+        if (type == ProductType.WANT && status == ProductStatus.ON_SALE) {
+            return "正在求购";
+        }
+        return status.getLabel();
     }
 }

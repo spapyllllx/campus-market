@@ -2,10 +2,10 @@
   <div class="image-uploader">
     <div class="thumb-grid">
       <div v-for="(item, index) in images" :key="item.url" class="thumb">
-        <img :src="item.url" :alt="`商品图片 ${index + 1}`" @click="openPreview(item.url)" />
-        <span v-if="index === 0" class="cover-badge">主图</span>
+        <img :src="item.url" :alt="`图片 ${index + 1}`" @click="openPreview(item.url)" />
+        <span v-if="coverMode && index === 0" class="cover-badge">主图</span>
         <div class="thumb-actions">
-          <el-button v-if="index !== 0" link type="primary" size="small" @click="moveToFirst(index)">
+          <el-button v-if="coverMode && index !== 0" link type="primary" size="small" @click="moveToFirst(index)">
             设为主图
           </el-button>
           <el-button link type="danger" size="small" @click="removeAt(index)">删除</el-button>
@@ -31,7 +31,7 @@
     </div>
 
     <div class="hint">
-      最多 {{ limit }} 张，单张不超过 {{ maxSizeMb }}MB，支持 jpg / png / gif / webp；第一张作为列表主图
+      最多 {{ limit }} 张，单张不超过 {{ maxSizeMb }}MB，支持 jpg / png / gif / webp<template v-if="coverMode">；第一张作为列表主图</template>
       <span v-if="remaining > 0">（还可上传 {{ remaining }} 张）</span>
     </div>
 
@@ -43,12 +43,13 @@
 
 <script setup>
 /**
- * 商品图片上传组件（P4 复用组件：发布页与编辑页共用）。
+ * 图片上传组件（P4 复用组件：发布页、编辑页、评价晒图共用）。
  *
  * - v-model 是**图片 URL 数组**（不是 File 对象）：
  *   用户选图后立即调 POST /products/images 上传拿 URL，
  *   表单提交时只需要带上 URL 数组，后端不必处理 multipart 与 JSON 混在一起的问题；
- * - 数组顺序即相册顺序，第 1 张自动成为主图（后端 resolveCover 逻辑）；
+ * - 数组顺序即相册顺序；coverMode=true（默认）时第 1 张自动成为主图（商品相册语义），
+ *   评价晒图等无主图概念的场景传 :cover-mode="false" 隐藏「主图」角标与「设为主图」按钮；
  * - 校验分两层：这里先按类型/体积给友好提示，后端还会按魔术字节再验一次真实格式
  *   （改后缀、伪造 Content-Type 都过不去）。
  */
@@ -59,7 +60,9 @@ import { uploadImage } from '@/api/upload'
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   limit: { type: Number, default: 9 },
-  maxSizeMb: { type: Number, default: 5 }
+  maxSizeMb: { type: Number, default: 5 },
+  /** 是否启用「主图」语义（商品相册用；评价晒图等场景传 false） */
+  coverMode: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['update:modelValue'])

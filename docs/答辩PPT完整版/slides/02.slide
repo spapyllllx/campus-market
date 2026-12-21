@@ -1,0 +1,37 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>讲解主线</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>目录 · 五章讲清一个闭环系统</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 20, flexDirection: 'column', gap: 12 }}>
+      {[
+        { n: '01', t: '问题与定位', d: '六个真实痛点 → 一句话定位', p: '04–07' },
+        { n: '02', t: '系统全景', d: '三类角色 · 四层架构 · 数据模型 · 两条状态机', p: '08–11' },
+        { n: '03', t: '核心业务闭环', d: '主线 + 六个后端强制卡点', p: '12–14' },
+        { n: '04', t: '六大创新组', d: '25 条设计创新，逐组讲透', p: '15–21' },
+        { n: '05', t: '证据 · 边界 · 收尾', d: '实测数字 + 开放项 + 三句话', p: '22–25' },
+      ].map(it => (
+        <Box key={it.n} style={{ height: 96, flexDirection: 'row', alignItems: 'center', gap: 24, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingLeft: 24, paddingRight: 24 }}>
+          <Box style={{ width: 66, height: 66, background: '#1E4FA8', borderRadius: 6, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#FFFFFF' }}>{it.n}</Text>
+          </Box>
+          <Box style={{ flex: 1, flexDirection: 'column', gap: 6 }}>
+            <Text style={{ fontSize: 26, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+            <Text style={{ fontSize: 19, color: '#4A5568' }}>{it.d}</Text>
+          </Box>
+          <Text style={{ fontSize: 18, color: '#8B97A8' }}>{it.p}</Text>
+        </Box>
+      ))}
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>02 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

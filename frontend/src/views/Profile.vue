@@ -49,6 +49,34 @@
           信誉分由后端统一计算：5星 +2 / 4星 +1 / 3星 0 / 2星 -1 / 1星 -2，基准 100、上限 100，
           只能随收到的评价变化，不可自行修改。
         </div>
+
+        <!-- 2026-11-19（spapy 要求）：加分 / 扣分明细 —— 交易评价加减分 + 违约扣分，仅本人可查 -->
+        <el-divider content-position="left">
+          <span class="log-divider">加分 / 扣分明细</span>
+        </el-divider>
+        <div v-if="creditLogsLoading" class="credit-loading">明细加载中…</div>
+        <el-table v-else-if="creditLogs.length" :data="creditLogs" size="small" max-height="320">
+          <el-table-column label="时间" width="170">
+            <template #default="{ row }">{{ formatLogTime(row.createTime) }}</template>
+          </el-table-column>
+          <el-table-column label="来源" width="120">
+            <template #default="{ row }">{{ row.sourceLabel || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="变动" width="80" align="center">
+            <template #default="{ row }">
+              <span :class="row.delta > 0 ? 'delta-plus' : (row.delta < 0 ? 'delta-minus' : 'delta-zero')">
+                {{ row.delta > 0 ? `+${row.delta}` : row.delta }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.description || '—' }}</template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="还没有信誉变动记录" :image-size="60" />
+          </template>
+        </el-table>
+        <el-empty v-else description="还没有信誉变动记录：收到交易评价或触发违约扣分后会出现在这里" :image-size="60" />
       </el-card>
 
       <!-- 基本资料 -->
@@ -61,6 +89,9 @@
         </template>
 
         <el-descriptions :column="2" border>
+          <el-descriptions-item label="头像">
+            <el-avatar :size="56" :src="user.avatar || undefined">{{ (user.nickname || '我').slice(0, 1) }}</el-avatar>
+          </el-descriptions-item>
           <el-descriptions-item label="昵称">{{ user.nickname }}</el-descriptions-item>
           <el-descriptions-item label="登录账号">{{ user.username }}</el-descriptions-item>
           <el-descriptions-item label="角色">
@@ -119,8 +150,11 @@
         <el-form-item label="昵称" prop="nickname">
           <el-input v-model="editForm.nickname" />
         </el-form-item>
-        <el-form-item label="头像URL" prop="avatar">
-          <el-input v-model="editForm.avatar" placeholder="选填" />
+        <!-- 2026-11-18 迭代九：头像上传（复用通用上传接口拿 URL，存入 avatar 字段；单张） -->
+        <el-form-item label="头像" prop="avatar">
+          <div class="avatar-uploader-cell">
+            <ImageUploader v-model="avatarList" :limit="1" :cover-mode="false" />
+          </div>
         </el-form-item>
         <el-form-item label="学院" prop="college">
           <el-input v-model="editForm.college" placeholder="选填" />
@@ -152,8 +186,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { getMyProfile, updateMyProfile, updatePassword } from '@/api/user'
-import { getCredit } from '@/api/credit'
+import { getCredit, getCreditChangeLogs } from '@/api/credit'
 import { useUserStore } from '@/stores/user'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 const store = useUserStore()
 const router = useRouter()
@@ -168,6 +203,15 @@ const editFormRef = ref()
 const editLoading = ref(false)
 const editForm = reactive({
   nickname: '', avatar: '', college: '', studentNo: '', phone: '', email: '', bio: ''
+})
+
+// 2026-11-18 迭代九：头像上传 —— ImageUploader 的 v-model 是 URL 数组（限 1 张），
+// 这里与 editForm.avatar（单 URL 字符串）双向映射；上限 1 张，多传的会被组件拦住
+const avatarList = computed({
+  get: () => (editForm.avatar ? [editForm.avatar] : []),
+  set: (list) => {
+    editForm.avatar = (list && list[0]) || ''
+  }
 })
 
 // 修改密码
@@ -197,6 +241,25 @@ const avgText = computed(() => {
   const v = credit.value?.averageRating
   return v === null || v === undefined ? '暂无' : Number(v).toFixed(1)
 })
+
+// ---- 2026-11-19（spapy 要求）：加分 / 扣分明细 ----
+const creditLogs = ref([])
+const creditLogsLoading = ref(false)
+
+const loadCreditLogs = async () => {
+  if (!user.value?.id) return
+  creditLogsLoading.value = true
+  try {
+    creditLogs.value = (await getCreditChangeLogs(user.value.id)) || []
+  } catch (e) {
+    // 403（异常会话）/ 网络异常：明细不阻断整页
+    creditLogs.value = []
+  } finally {
+    creditLogsLoading.value = false
+  }
+}
+
+const formatLogTime = (value) => (value ? String(value).replace('T', ' ').slice(0, 19) : '—')
 
 /** 分数配色，与商品详情页卖家信誉分同一口径（≥90 优 / ≥70 中 / 其余差） */
 const scoreClass = computed(() => {
@@ -229,6 +292,7 @@ const loadProfile = async () => {
     store.userInfo = user.value
     // P14：资料加载成功后顺带取信誉明细（失败不影响本页）
     await loadCredit()
+    await loadCreditLogs()
   } catch (e) {
     error.value = e.message || '加载个人资料失败'
   } finally {
@@ -359,6 +423,26 @@ onMounted(loadProfile)
 
 .score-bad {
   color: #f56c6c;
+}
+
+/* 2026-11-19：信誉加分/扣分明细 */
+.log-divider {
+  font-size: 13px;
+  color: #606266;
+}
+
+.delta-plus {
+  color: #67c23a;
+  font-weight: 600;
+}
+
+.delta-minus {
+  color: #f56c6c;
+  font-weight: 600;
+}
+
+.delta-zero {
+  color: #909399;
 }
 
 .credit-meta {

@@ -1,4 +1,7 @@
 @echo off
+REM 本文件含中文，必须切到 UTF-8 代码页，否则 cmd 按 GBK 解析会乱码
+REM （2026-11-19 实测：不加这行，中文行被拆成 's-market' 之类假命令，前端窗口起不来）
+chcp 65001 >nul
 REM ============================================================================
 REM 校园闲置交易平台 - 一键启动开发环境（双击本文件即可，无需 AI 对话）
 REM
@@ -11,7 +14,18 @@ REM 关闭方式：直接关掉那两个窗口即可。
 REM 冲突处理：若提示端口被占用，说明已有旧窗口在跑，先关掉旧窗口再双击本脚本。
 REM ============================================================================
 
-set "BASH=E:\WorkBuddyData\binaries\PortableGit\versions\1.2.0\usr\bin\bash.exe"
+REM --- 动态定位 Git Bash（原先写死 versions\1.2.0，本机已升级到 1.3.0，双击会直接失败）---
+set "BASH="
+if exist "C:\Program Files\Git\bin\bash.exe" set "BASH=C:\Program Files\Git\bin\bash.exe"
+if not defined BASH if exist "E:\WorkBuddyData\binaries\PortableGit\versions\current\usr\bin\bash.exe" set "BASH=E:\WorkBuddyData\binaries\PortableGit\versions\current\usr\bin\bash.exe"
+if not defined BASH for /d %%D in ("E:\WorkBuddyData\binaries\PortableGit\versions\*") do if exist "%%~fD\usr\bin\bash.exe" set "BASH=%%~fD\usr\bin\bash.exe"
+if not defined BASH if exist "C:\Users\spapy\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe" set "BASH=C:\Users\spapy\.workbuddy\binaries\PortableGit\versions\1.3.0\bin\bash.exe"
+if not defined BASH (
+  echo [start-dev][错误] 没找到 Git Bash（bash.exe）。请手动改本文件的 BASH 变量为你的 bash.exe 绝对路径。
+  pause
+  exit /b 1
+)
+echo [start-dev] Git Bash = %BASH%
 
 echo [start-dev] 正在启动校园闲置交易平台开发环境...
 

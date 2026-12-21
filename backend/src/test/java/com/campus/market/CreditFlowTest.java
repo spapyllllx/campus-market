@@ -286,6 +286,49 @@ class CreditFlowTest {
                 "应包含分数与统计字段");
     }
 
+    // ------------------------------------------------------------------ ⑩ 加分/扣分明细（2026-11-19，spapy 要求新增）
+
+    /**
+     * 信誉分变动明细：仅本人或管理员可查，内容 = 评价加减分（当前事实推导）+ credit_log 调分。
+     *
+     * <p>前置：Order(3) 已给卖家留下一条 1★（-2）、给买家留下一条 5★（+2）评价。
+     */
+    @Test
+    @Order(10)
+    void creditChangeLogsVisibleToSelfAndBlockedToOthers() {
+        // 本人可查，且能看到自己那条评价的加减分
+        ResponseEntity<Map> resp = get("/users/" + userIdA + "/credit-logs", tokenA);
+        assertEquals(HttpStatus.OK, resp.getStatusCode(), "本人查自己的信誉明细应 200: " + resp.getBody());
+        List<?> logs = asList(data(resp));
+        assertEquals(1, logs.size(), "买家应有 1 条明细（5★ +2）");
+        Map<?, ?> entry = asMap(logs.get(0));
+        assertEquals("REVIEW", entry.get("source"), "来源应为交易评价");
+        assertEquals("交易评价", entry.get("sourceLabel"));
+        assertEquals(2, intOf(entry.get("delta")), "5★ = +2");
+        assertEquals(5, intOf(entry.get("rating")), "评价星级随条目返回");
+        assertNotNull(entry.get("createTime"), "明细必须带时间");
+
+        // 卖家侧同样能查：1★(-2)（Order3）与 5★(+2)（Order4 修复用例）两条都要在，
+        // 同一秒内创建的记录排序不假设先后（后端按 时间 desc + ID desc 兜底），只按内容断言
+        ResponseEntity<Map> respB = get("/users/" + userIdB + "/credit-logs", tokenB);
+        assertEquals(HttpStatus.OK, respB.getStatusCode());
+        List<?> logsB = asList(data(respB));
+        assertEquals(2, logsB.size(), "卖家应有 2 条评价明细");
+        assertTrue(logsB.stream().anyMatch(l -> intOf(asMap(l).get("delta")) == -2
+                && intOf(asMap(l).get("rating")) == 1), "应包含 1★ = -2 的条目");
+        assertTrue(logsB.stream().anyMatch(l -> intOf(asMap(l).get("delta")) == 2
+                && intOf(asMap(l).get("rating")) == 5), "应包含 5★ = +2 的条目");
+
+        // 他人不可查 → 403；未登录 → 401
+        assertEquals(403, code(get("/users/" + userIdA + "/credit-logs", tokenB)), "他人查信誉明细应 403");
+        assertEquals(401, code(get("/users/" + userIdA + "/credit-logs", null)), "未登录查信誉明细应 401");
+
+        // 不含隐私字段
+        for (String forbidden : List.of("phone", "email", "studentNo", "password")) {
+            assertFalse(entry.containsKey(forbidden), "信誉明细条目不得包含隐私字段：" + forbidden);
+        }
+    }
+
     // ------------------------------------------------------------------ 清理
 
     @AfterAll
@@ -362,7 +405,8 @@ class CreditFlowTest {
         assertEquals(HttpStatus.OK, created.getStatusCode(), "发起交易应成功");
         Long tradeId = ((Number) asMap(data(created)).get("id")).longValue();
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/accept", null, sellerToken).getStatusCode(), "确认");
-        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/start", null, sellerToken).getStatusCode(), "开始");
+        // 2026-11-18 迭代十：完成前置 = 买家模拟支付
+        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/pay", Map.of("payMethod", "WECHAT"), buyerToken).getStatusCode(), "支付");
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/complete", null, buyerToken).getStatusCode(), "完成");
         return tradeId;
     }
@@ -372,7 +416,6 @@ class CreditFlowTest {
         assertEquals(HttpStatus.OK, created.getStatusCode(), "发起交易应成功");
         Long tradeId = ((Number) asMap(data(created)).get("id")).longValue();
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/accept", null, sellerToken).getStatusCode(), "确认");
-        assertEquals(HttpStatus.OK, post("/trades/" + tradeId + "/start", null, sellerToken).getStatusCode(), "开始");
         return tradeId;
     }
 

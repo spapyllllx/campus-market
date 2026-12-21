@@ -38,6 +38,17 @@
           </el-col>
         </el-row>
 
+        <!-- 商品类型分口径（2026-11-19 新增） -->
+        <h3 class="group-title">商品类型分口径（出售 / 求购）</h3>
+        <el-row :gutter="16">
+          <el-col v-for="card in typeSplitCards" :key="card.label" :span="6">
+            <el-card shadow="hover" class="stat-card">
+              <div class="stat-value">{{ formatValue(stats[card.field]) }}</div>
+              <div class="stat-label">{{ card.label }}</div>
+            </el-card>
+          </el-col>
+        </el-row>
+
         <!-- 交易 -->
         <h3 class="group-title">交易</h3>
         <el-row :gutter="16">
@@ -109,8 +120,15 @@ const stats = ref(null)
 const userProductCards = [
   { field: 'userTotal', label: '用户总数' },
   { field: 'productTotal', label: '商品总数' },
-  { field: 'productOnSale', label: '在售商品' },
+  { field: 'productOnSale', label: '在售商品（含求购）' },
   { field: 'productManualReview', label: '待人工审核' }
+]
+/* 2026-11-19（spapy 要求）：出售 / 求购分口径（迭代十四遗留项补齐） */
+const typeSplitCards = [
+  { field: 'saleProductTotal', label: '出售商品' },
+  { field: 'wantProductTotal', label: '求购需求' },
+  { field: 'saleOnSale', label: '在售出售' },
+  { field: 'wantOnSale', label: '正在求购' }
 ]
 const tradeCards = [
   { field: 'tradeTotal', label: '交易总数' },

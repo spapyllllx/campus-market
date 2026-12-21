@@ -18,6 +18,7 @@ import com.campus.market.mapper.ProductMapper;
 import com.campus.market.security.SecurityUtils;
 import com.campus.market.service.FavoriteService;
 import com.campus.market.service.ProductService;
+import com.campus.market.service.TradeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -65,6 +66,8 @@ public class FavoriteServiceImpl implements FavoriteService {
      * 复制一份迟早会出现"收藏接口返回的详情和详情接口返回的不一样"。
      */
     private final ProductService productService;
+    /** 2026-11-18 起 TRADING 不再公开：active 交易参与方豁免的唯一裁决点 */
+    private final TradeService tradeService;
 
     // ------------------------------------------------------------------ 收藏 / 取消收藏
 
@@ -182,6 +185,8 @@ public class FavoriteServiceImpl implements FavoriteService {
      *
      * <p>三条规则按顺序判：不存在 → 410；自己发布的 → 409；非公开状态 → 409。
      * 判据用 {@link ProductStatus#isPubliclyVisible()}，与公开市场列表 / 详情<b>同一套规则</b>。
+     * 2026-11-18 起 TRADING 不再公开，但该商品进行中交易的买卖双方仍可收藏
+     * （与详情可见性同一口径，参与方豁免由 {@code TradeService#isParticipantOfActiveTrade} 裁决）。
      */
     private Product requireFavoriteTarget(Long productId, Long userId) {
         Product product = requireExistingProduct(productId);
@@ -190,8 +195,12 @@ public class FavoriteServiceImpl implements FavoriteService {
             throw new BusinessException(ResultCode.CONFLICT, "不能收藏自己发布的商品");
         }
         if (!product.getStatus().isPubliclyVisible()) {
-            throw new BusinessException(ResultCode.CONFLICT,
-                    "该商品当前状态为「" + product.getStatus().getLabel() + "」，不可收藏");
+            boolean tradingParticipant = product.getStatus() == ProductStatus.TRADING
+                    && tradeService.isParticipantOfActiveTrade(productId, userId);
+            if (!tradingParticipant) {
+                throw new BusinessException(ResultCode.CONFLICT,
+                        "该商品当前状态为「" + product.getStatus().getLabel() + "」，不可收藏");
+            }
         }
         return product;
     }

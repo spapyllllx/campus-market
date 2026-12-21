@@ -1,0 +1,37 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>04 · 创新组 5 / 6</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>权限与安全：按钮不算权限，接口才算</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 24, flexDirection: 'column', gap: 18 }}>
+      {[
+        { n: '18', t: '可操作按钮由后端派生', d: 'TradeVO 的 canAccept / canStart / canComplete / canCancel 由服务层按「当前用户角色 × 交易状态」计算，前端只渲染。前端不判状态机，就改不动权限。', c: '#1E4FA8' },
+        { n: '19', t: '信誉分没有写接口', d: '用户侧不存在「修改信誉分」用例；唯一写入口 CreditService.recalculate()；对只读接口调用写方法统一返回 405——能被 405 拒绝，说明路径根本不可达。', c: '#3D7BD9' },
+        { n: '20', t: '敏感配置快速失败，绝不静默用默认值', d: '口令/JWT 密钥放 docker/.env（不入库）；启动类显式校验，缺失 exit(1)；compose 用 ${VAR:?required}。安全最怕的不是报错，是安静。', c: '#0E3F8C' },
+      ].map(it => (
+        <Box key={it.n} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 24, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingLeft: 28, paddingRight: 28 }}>
+          <Box style={{ width: 76, height: 76, background: it.c, borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontSize: 30, fontWeight: 'bold', color: '#FFFFFF' }}>{it.n}</Text>
+          </Box>
+          <Box style={{ flex: 1, flexDirection: 'column', gap: 8 }}>
+            <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+            <Text style={{ fontSize: 18, color: '#4A5568', lineHeight: 1.55 }}>{it.d}</Text>
+          </Box>
+        </Box>
+      ))}
+      <Box style={{ height: 54, background: '#E8EFF8', borderRadius: 6, paddingLeft: 20, justifyContent: 'center' }}>
+        <Text style={{ fontSize: 18, color: '#0E3F8C', fontWeight: 'bold' }}>Spring Boot 默认忽略解析不到的占位符：口令变量取不到值会当字面量发给 MySQL——所以改成显式校验、缺失即停。</Text>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>20 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

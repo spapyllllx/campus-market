@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.campus.market.enums.ProductCondition;
 import com.campus.market.enums.ProductStatus;
+import com.campus.market.enums.ProductType;
 import com.campus.market.enums.TradeMethod;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -26,6 +27,15 @@ public class Product extends BaseEntity {
     private Long userId;
 
     private Long categoryId;
+
+    /**
+     * 商品类型：SALE-出售（价格=售价） / WANT-求购需求（价格=期望价）。
+     *
+     * <p>求购帖与出售帖共用本表（含审核 / 图片 / 会话 / 交易全部基础设施），
+     * 只有"价格语义"与"交易里谁发起、谁确认"不同，见 {@link ProductType}。
+     * 历史数据全部为 SALE（数据库 DEFAULT 'SALE'）。
+     */
+    private ProductType productType;
 
     private String title;
 

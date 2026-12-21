@@ -146,12 +146,17 @@ def main():
         st, _ = call("POST", f"/trades/{tid}/{action}", None, token=token)
         return st
 
+    def pay(tid, token):
+        # 2026-11-18 迭代十：完成前置 = 买家模拟支付
+        st, _ = call("POST", f"/trades/{tid}/pay", {"payMethod": "WECHAT"}, token=token)
+        return st
+
     p1 = publish(f"{tag} 完成用")
     p2 = publish(f"{tag} 取消用")
     mysql(f"UPDATE product SET status='ON_SALE' WHERE id IN ({p1},{p2});")
 
     t1 = new_trade(p1)
-    act(t1, "accept", s_tok); act(t1, "start", s_tok); eq(act(t1, "complete", b_tok), 200, "交易①完成")
+    act(t1, "accept", s_tok); pay(t1, b_tok); eq(act(t1, "complete", b_tok), 200, "交易①完成")
 
     _, c1 = call("GET", f"/users/{s_id}/credit", token=b_tok)
     eq(d(c1).get("completedTrades"), 1, "完成后 completedTrades")
@@ -159,7 +164,7 @@ def main():
     eq(d(c1).get("cancelledTrades"), 0, "完成后 cancelledTrades")
 
     t2 = new_trade(p2)
-    act(t2, "accept", s_tok); act(t2, "start", s_tok)
+    act(t2, "accept", s_tok)
     eq(act(t2, "cancel", s_tok), 200, "交易②取消")
     _, c2 = call("GET", f"/users/{s_id}/credit", token=b_tok)
     eq(d(c2).get("cancelledTrades"), 1, "取消后 cancelledTrades")
@@ -190,7 +195,7 @@ def main():
     p3 = publish(f"{tag} 修复用")
     mysql(f"UPDATE product SET status='ON_SALE' WHERE id={p3};")
     t3 = new_trade(p3)
-    act(t3, "accept", s_tok); act(t3, "start", s_tok); act(t3, "complete", b_tok)
+    act(t3, "accept", s_tok); pay(t3, b_tok); act(t3, "complete", b_tok)
     eq(call("POST", "/reviews", {"tradeId": t3, "rating": 5, "content": tag + " 这次好评"}, token=b_tok)[0],
        200, "买家再给卖家 5★")
     _, c6 = call("GET", f"/users/{s_id}/credit", token=b_tok)

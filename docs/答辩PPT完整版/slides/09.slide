@@ -1,0 +1,42 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>02 · 系统全景</Text>
+      <Text style={{ fontSize: 13, color: '#8B97A8' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>四层架构：业务规则唯一裁决在 Service</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 16, flexDirection: 'column', gap: 10 }}>
+      {[
+        { n: '1', t: '前端 Vue 3', d: '页面 / 组件 / Pinia / 路由守卫', note: 'Axios + JWT', c: '#3D7BD9' },
+        { n: '2', t: 'Controller', d: '只做参数校验与鉴权入口，不写业务判断', note: '', c: '#1E4FA8' },
+        { n: '3', t: 'Service', d: '业务规则唯一裁决地：状态机 / 权限 / 一致性 / 事务', note: '└ ProductAuditService → AgentAuditService → 规则引擎 / AI', c: '#0E3F8C' },
+        { n: '4', t: 'MyBatis-Plus → MySQL 8', d: '15 张表 / 8 个唯一键 / 外键 / CHECK 约束', note: '', c: '#1E4FA8' },
+      ].map((it, i) => (
+        <Box key={it.n}>
+          <Box style={{ height: 92, flexDirection: 'row', alignItems: 'center', gap: 20, background: i === 2 ? '#E8EFF8' : '#F7F9FC', border: i === 2 ? '2px solid #1E4FA8' : '1px solid #E5E7EB', borderRadius: 6, paddingLeft: 24, paddingRight: 24 }}>
+            <Box style={{ width: 50, height: 50, background: it.c, borderRadius: 6, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#FFFFFF' }}>{it.n}</Text>
+            </Box>
+            <Box style={{ flex: 1, flexDirection: 'column', gap: 5 }}>
+              <Text style={{ fontSize: 23, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+              <Text style={{ fontSize: 18, color: '#4A5568' }}>{it.d}</Text>
+            </Box>
+            {it.note ? <Text style={{ fontSize: 16, color: '#1E4FA8', fontWeight: 'bold' }}>{it.note}</Text> : null}
+          </Box>
+          {i < 3 ? <Box style={{ height: 22, flexDirection: 'row', justifyContent: 'center' }}><Text style={{ fontSize: 20, color: '#8B97A8' }}>▼</Text></Box> : null}
+        </Box>
+      ))}
+      <Box style={{ height: 58, marginTop: 6, background: '#1E4FA8', borderRadius: 6, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ fontSize: 19, color: '#FFFFFF', fontWeight: 'bold' }}>一条纪律在三个地方兑现：Controller / Agent / 前端，都拿不到状态裁决权</Text>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#8B97A8' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>09 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

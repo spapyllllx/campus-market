@@ -9,6 +9,38 @@
  * 前端禁止自行新增状态值，也禁止用字符串字面量硬编码状态。
  */
 
+/**
+ * 商品类型（2026-11-19 求购/需求广场新增）
+ * 与后端 com.campus.market.enums.ProductType、product.product_type 一一对应。
+ *
+ * SALE = 出售（价格是售价，发布者是卖家）
+ * WANT = 求购（价格是期望价/预算，发布者是需求方；由"供货方"主动发起交易）
+ */
+export const PRODUCT_TYPE = {
+  SALE: 'SALE',
+  WANT: 'WANT'
+}
+
+export const PRODUCT_TYPE_LABEL = {
+  SALE: '出售',
+  WANT: '求购'
+}
+
+/**
+ * 价格语义标签。真实接口里后端会随 ProductVO 下发 `priceLabel` / `productTypeLabel`，
+ * 前端**优先用后端字段**；这里的映射只用于本地表单预览（发布页还没提交时的即时文案）。
+ */
+export const PRICE_LABEL = {
+  SALE: '售价',
+  WANT: '期望价'
+}
+
+/** 交易双方在两种类型下的角色名（与 ProductType#buyerRoleLabel / sellerRoleLabel 一致，仅本地表单用） */
+export const PARTY_LABEL = {
+  SALE: { buyer: '买家', seller: '卖家' },
+  WANT: { buyer: '供货方', seller: '需求方' }
+}
+
 /** 商品状态 */
 export const PRODUCT_STATUS = {
   DRAFT: 'DRAFT',
@@ -36,8 +68,11 @@ export const PRODUCT_STATUS_LABEL = {
   OFF_SHELF: '已下架'
 }
 
-/** 用户在公开市场能看到的状态（后端 ProductStatus#isPubliclyVisible） */
-export const PUBLIC_PRODUCT_STATUS = [PRODUCT_STATUS.ON_SALE, PRODUCT_STATUS.TRADING]
+/**
+ * 公开市场可见状态（后端 ProductStatus#isPubliclyVisible）。
+ * 2026-11-18 起只剩 ON_SALE：交易中商品仅买卖双方可见，不再进广场。
+ */
+export const PUBLIC_PRODUCT_STATUS = [PRODUCT_STATUS.ON_SALE]
 
 /**
  * 公开商品列表排序方式（P5 新增）。

@@ -103,7 +103,11 @@ const loading = ref(false)
 const errorMsg = ref('')
 const removingId = ref(null)
 
-/** 只有公开状态（在售 / 交易中）才点得进详情 —— 与后端可见性规则保持一致 */
+/**
+ * 可点进详情的状态（在售 / 交易中）。与后端可见性规则保持一致：
+ * 2026-11-18 起 TRADING 不再公开，非参与方点进详情后端会 403 并由详情页友好提示，
+ * 参与方（买卖双方）正常可看 —— 前端不自行判断参与方身份。
+ */
 function isAvailable(item) {
   return item.status === PRODUCT_STATUS.ON_SALE || item.status === PRODUCT_STATUS.TRADING
 }

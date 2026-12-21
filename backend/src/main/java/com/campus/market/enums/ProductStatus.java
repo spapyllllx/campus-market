@@ -42,9 +42,20 @@ public enum ProductStatus {
         this.label = label;
     }
 
-    /** 是否可被普通用户在公开市场看到 */
+    /**
+     * 是否可被普通用户在公开市场看到。
+     *
+     * <p><b>2026-11-18 收紧（迭代十一「确认即占用」，决策记录见 docs/项目纪要.md）</b>：只剩 {@code ON_SALE}。
+     * 此前 {@code TRADING} 也公开（让广场能看到"交易中"角标），实测暴露两个问题：
+     * ① 对普通买家毫无价值——本来就不能对交易中的商品发起交易；② 泄露卖家"已成交"动态。
+     * 现在交易中商品**仅该商品进行中交易的买卖双方（+管理员）可见**，
+     * 参与方豁免由 {@code TradeService#isParticipantOfActiveTrade} 统一裁决
+     * （详情 / 发起会话 / 收藏三处守卫同一口径）。
+     * 另注：卖家确认交易前交易处于 {@code PENDING}，商品**仍是 ON_SALE 并保持公开**，
+     * 便于多买家继续沟通比价；只有 accept 才把它推进 {@code TRADING} 并同时收窄可见性。
+     */
     public boolean isPubliclyVisible() {
-        return this == ON_SALE || this == TRADING;
+        return this == ON_SALE;
     }
 
     /** 是否处于审核链路中（未出结果） */
@@ -56,7 +67,6 @@ public enum ProductStatus {
     public boolean isTradable() {
         return this == ON_SALE;
     }
-
     /**
      * 是否允许卖家编辑（P4 定稿）。
      *

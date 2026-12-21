@@ -195,13 +195,18 @@ class ConversationMessageTest {
         assertEquals(1, unreadOf(tokenB, convId), "买家发消息后，卖家应有 1 条未读");
         assertEquals(0, unreadOf(tokenA, convId), "发件人自身不应有未读");
 
+        // 2026-11-18 迭代九：未读总数接口（主页红点数据源）与单会话口径一致
+        assertEquals(1L, unreadTotalOf(tokenB), "卖家未读总数应为 1");
+        assertEquals(0L, unreadTotalOf(tokenA), "发件人未读总数应为 0");
+
         // 卖家进聊天页「看」消息：GET 是只读接口，看完未读仍应是 1（已读须显式调 /read）
         get("/conversations/" + convId + "/messages?pageSize=10", tokenB);
         assertEquals(1, unreadOf(tokenB, convId), "GET 消息不得自动已读");
 
-        // 卖家显式标记已读 → 未读归零
+        // 卖家显式标记已读 → 未读归零（含未读总数接口）
         assertEquals(HttpStatus.OK, post("/conversations/" + convId + "/read", null, tokenB).getStatusCode());
         assertEquals(0, unreadOf(tokenB, convId), "标记已读后卖家未读应为 0");
+        assertEquals(0L, unreadTotalOf(tokenB), "标记已读后卖家未读总数应为 0");
 
         // ---------- 非参与方 C 一律 403 ----------
         assertEquals(HttpStatus.FORBIDDEN,
@@ -235,13 +240,28 @@ class ConversationMessageTest {
         prepareStatus(rejected, "REJECTED");
         assertEquals(HttpStatus.CONFLICT, post("/conversations", Map.of("productId", rejected), tokenA).getStatusCode(),
                 "被拒商品不可沟通（409）");
-        // 交易中属于公开状态，可沟通（反向校验：不该误伤）
+        // 交易中（2026-11-18 起不再公开）：非参与方 409；进行中交易的买卖双方可继续沟通。
+        // 正向用例必须先在在售时建会话并推进真实交易，否则买家无法成为参与方（交易必须挂在已存在的会话上）。
         Long trading = createProductAsSeller(TAG + " 交易中的自行车", "200.00");
-        prepareStatus(trading, "TRADING");
+        prepareStatus(trading, "ON_SALE");
         ResponseEntity<Map> tradingStart = post("/conversations", Map.of("productId", trading), tokenA);
-        assertEquals(HttpStatus.OK, tradingStart.getStatusCode(),
-                "交易中的商品属于公开状态，应可沟通");
+        assertEquals(HttpStatus.OK, tradingStart.getStatusCode(), "在售商品应可沟通");
         tradingConvId = ((Number) asMap(data(tradingStart)).get("id")).longValue();
+        // 推进真实交易：买家 A 发起 → 卖家 B 确认（商品随之进入 TRADING）
+        ResponseEntity<Map> tradeCreated = post("/trades",
+                Map.of("conversationId", tradingConvId, "productId", trading), tokenA);
+        assertEquals(HttpStatus.OK, tradeCreated.getStatusCode(), "买家发起交易应成功");
+        Long tradingTradeId = ((Number) asMap(data(tradeCreated)).get("id")).longValue();
+        assertEquals(HttpStatus.OK, post("/trades/" + tradingTradeId + "/accept", null, tokenB).getStatusCode());
+
+        // 商品已进入交易中：非参与方 C 不可沟通（409），参与方 A 幂等回查仍可沟通（200）
+        assertEquals(HttpStatus.CONFLICT, post("/conversations", Map.of("productId", trading), tokenC).getStatusCode(),
+                "交易中商品对非参与方应不可沟通（409）");
+        ResponseEntity<Map> tradingAgain = post("/conversations", Map.of("productId", trading), tokenA);
+        assertEquals(HttpStatus.OK, tradingAgain.getStatusCode(),
+                "交易中商品买卖双方应可继续沟通");
+        assertEquals(tradingConvId, ((Number) asMap(data(tradingAgain)).get("id")).longValue(),
+                "参与方重复发起应回查到同一会话（幂等）");
 
         // 不存在的商品 → 410
         assertEquals(HttpStatus.GONE, post("/conversations", Map.of("productId", 99999999L), tokenA).getStatusCode(),
@@ -341,6 +361,9 @@ class ConversationMessageTest {
 
     @AfterAll
     void cleanUp() {
+        // 交易先行（trade 通过 conversation/product 间接关联，先删避免外键阻塞）
+        jdbcTemplate.update("DELETE FROM trade WHERE buyer_id IN (SELECT id FROM user WHERE username LIKE 'p10t%') "
+                + "OR seller_id IN (SELECT id FROM user WHERE username LIKE 'p10t%')");
         jdbcTemplate.update("DELETE FROM message WHERE conversation_id IN "
                 + "(SELECT id FROM conversation WHERE buyer_id IN (SELECT id FROM user WHERE username LIKE 'p10t%') "
                 + "OR seller_id IN (SELECT id FROM user WHERE username LIKE 'p10t%'))");
@@ -381,6 +404,13 @@ class ConversationMessageTest {
             }
         }
         return -1;
+    }
+
+    /** 2026-11-18 迭代九：未读总数接口（GET /conversations/unread-count） */
+    private long unreadTotalOf(String token) {
+        ResponseEntity<Map> resp = get("/conversations/unread-count", token);
+        assertEquals(HttpStatus.OK, resp.getStatusCode(), "未读总数接口应 200");
+        return ((Number) data(resp)).longValue();
     }
 
     private boolean messageUpdateTimeIsNull(Long conversationId) {

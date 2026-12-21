@@ -204,10 +204,21 @@ function handlePageChange(page) {
   load()
 }
 
-/** 交易卡片里的流转成功后：重载当前页，保持页号与筛选（不整页刷新、不重置位置） */
+/**
+ * 交易卡片里的流转成功后：把筛选档切到最新状态所属的组再刷新。
+ *
+ * <p>2026-11-18 实测反馈：在「进行中」档点「确认完成」后，交易离开该档，
+ * 用户看到的是"卡片凭空消失"，不知道要去「已完成」找「去评价」入口。
+ * 现在流转成功后跟着交易走：完成 → 自动切「已完成」（去评价按钮就在眼前）、
+ * 取消 → 自动切「已取消」。若最新状态仍属当前档，则只重载当前页。
+ */
 async function handleChanged(latest) {
-  if (latest?.responseMessage) {
-    // 成功文案已由 TradeCard 弹出，这里只负责刷新，避免重复提示
+  if (latest?.status) {
+    const group = STATUS_GROUPS.find((g) => g.statuses.includes(latest.status))
+    if (group && group.key !== statusFilter.value) {
+      statusFilter.value = group.key // watcher 会自动归 1 页并重载
+      return
+    }
   }
   await load()
 }

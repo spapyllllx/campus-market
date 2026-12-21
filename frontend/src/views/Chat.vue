@@ -155,7 +155,9 @@ async function handleStartTrade() {
   try {
     const created = await createTrade(conversationId, meta.value.productId)
     trade.value = created
-    ElMessage.success(created?.responseMessage || '交易已发起，等待卖家确认')
+    // 角色名用后端下发的值：出售=等待卖家确认，求购=等待需求方确认
+    ElMessage.success(created?.responseMessage
+      || `交易已发起，等待${created?.peerRoleLabel || '对方'}确认`)
   } catch (e) {
     ElMessage.error(e.message || '发起交易失败')
     await loadTrade()

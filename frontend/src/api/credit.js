@@ -13,3 +13,15 @@ import request from './request'
 export function getCredit(userId) {
   return request.get(`/users/${userId}/credit`)
 }
+
+/**
+ * 信誉分加分 / 扣分明细（2026-11-19 新增，spapy 要求）。
+ *
+ * GET /users/{id}/credit-logs —— **仅本人或管理员**可查（他人访问 403）。
+ * 返回按时间倒序的合并明细：交易评价加减分（按当前事实即时推导，改评/删评后随之更新）
+ * + 交易违约扣分（credit_log 事实表）。字段见后端 CreditLogVO：
+ * { source, sourceLabel, delta, rating, description, refType, refId, createTime }
+ */
+export function getCreditChangeLogs(userId) {
+  return request.get(`/users/${userId}/credit-logs`)
+}

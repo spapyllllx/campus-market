@@ -200,18 +200,18 @@ def main():
         % (on_sale_cheap, on_sale_mid, on_sale_exp, trading, sold, rejected, manual, off_shelf,
            on_sale_cheap, on_sale_mid, on_sale_exp, trading))
 
-    public_set = sorted([on_sale_cheap, on_sale_mid, on_sale_exp, trading])
+    public_set = sorted([on_sale_cheap, on_sale_mid, on_sale_exp])
 
     print("\n---- ① 公开列表：非公开商品绝不能出现（任务书风险点）----")
     _, body, _, _ = public_get(q("/products", keyword=tag, pageSize=50), expect_http=200)
     page = (body or {}).get("data") or {}
     check(ids_of(page) == public_set,
-          f"匿名游客查到的公开商品恰好是「在售+交易中」那 4 件（total={page.get('total')}）",
+          f"匿名游客查到的公开商品恰好是「在售」那 3 件（2026-11-18 起交易中不再公开，total={page.get('total')}）",
           detail=f"实际返回 {ids_of(page)}，预期 {public_set}")
-    check(page.get("total") == 4, "总数 = 4", detail=f"total={page.get('total')}")
+    check(page.get("total") == 3, "总数 = 3", detail=f"total={page.get('total')}")
 
     statuses = {item.get("status") for item in page.get("records") or []}
-    check(statuses <= {"ON_SALE", "TRADING"},
+    check(statuses <= {"ON_SALE"},
           f"返回记录里没有非公开状态（实际 {sorted(statuses)}）", detail=str(statuses))
     check(all(item.get("statusLabel") for item in page.get("records") or []),
           "每条都带中文状态文案（前端不自行翻译枚举）")
@@ -224,11 +224,9 @@ def main():
     _, body, _, _ = public_get(q("/products", keyword=tag, status="ON_SALE", pageSize=50), expect_http=200)
     check(ids_of((body or {}).get("data") or {}) == sorted([on_sale_cheap, on_sale_mid, on_sale_exp]),
           "status=ON_SALE 只返回 3 件在售")
-    _, body, _, _ = public_get(q("/products", keyword=tag, status="TRADING", pageSize=50), expect_http=200)
-    check(ids_of((body or {}).get("data") or {}) == [trading], "status=TRADING 只返回 1 件交易中")
 
     print("\n---- ② 关键防线：不允许用 status 参数把非公开商品筛出来 ----")
-    for illegal in ["PENDING_REVIEW", "REJECTED", "MANUAL_REVIEW", "SOLD", "OFF_SHELF", "DRAFT"]:
+    for illegal in ["PENDING_REVIEW", "REJECTED", "MANUAL_REVIEW", "SOLD", "OFF_SHELF", "DRAFT", "TRADING"]:
         status, resp, _, _ = public_get(q("/products", keyword=tag, status=illegal), expect_http=400)
         if illegal == "PENDING_REVIEW":
             check("在售" in ((resp or {}).get("message") or "") or "交易中" in ((resp or {}).get("message") or ""),
@@ -316,8 +314,8 @@ def main():
           "详情带分类名 / 成色 / 交易方式的中文文案")
     check(bool(vo.get("createTime")), "详情带发布时间（发布即创建，取 createTime）")
     check(vo.get("images") == [], "无图商品 images 是空数组而不是 null")
-    public_get(f"/products/{trading}", expect_http=200)
-    print("       └─ 交易中的商品同样公开可见（前端加「交易中」角标区分）")
+    public_get(f"/products/{trading}", expect_http=401)
+    print("       └─ 交易中商品已不再公开（2026-11-18 收紧）：游客 401，仅买卖双方/管理员可见")
 
     print("\n---- ⑨ 非公开商品的访问控制 ----")
     for hid, label in [(pending, "待审核"), (rejected, "审核拒绝"), (manual, "人工复核中"),

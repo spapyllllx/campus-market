@@ -20,7 +20,9 @@ import com.campus.market.mapper.ProductMapper;
 import com.campus.market.mapper.UserCreditMapper;
 import com.campus.market.mapper.UserMapper;
 import com.campus.market.security.SecurityUtils;
+import com.campus.market.enums.ProductStatus;
 import com.campus.market.service.ConversationService;
+import com.campus.market.service.TradeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -43,7 +45,9 @@ import java.util.stream.Collectors;
  *   <li>会话幂等由数据库唯一键 {@code uk_conv_product_buyer} 兜底（撞键回查，不写"先查再插"裸竞态）；</li>
  *   <li>发消息与"更新会话摘要"在同一事务内完成；</li>
  *   <li>sender / receiver 一律由会话推导，不接受前端传 receiverId；</li>
- *   <li>商品可见性复用 {@code ProductStatus#isPubliclyVisible()}，沟通接口不得成为绕过可见性的旁路。</li>
+ *   <li>商品可见性复用 {@code ProductStatus#isPubliclyVisible()}，沟通接口不得成为绕过可见性的旁路。
+ *       2026-11-18 起 TRADING 不再公开，但该商品**进行中交易的买家**（卖家已被上一条拦）仍需能继续沟通，
+ *       参与方豁免由 {@code TradeService#isParticipantOfActiveTrade} 统一裁决。</li>
  * </ul>
  */
 @Service
@@ -55,6 +59,8 @@ public class ConversationServiceImpl implements ConversationService {
     private final ProductMapper productMapper;
     private final UserMapper userMapper;
     private final UserCreditMapper userCreditMapper;
+    /** 2026-11-18 起 TRADING 不再公开：active 交易参与方豁免的唯一裁决点 */
+    private final TradeService tradeService;
 
     @Override
     @Transactional
@@ -71,8 +77,13 @@ public class ConversationServiceImpl implements ConversationService {
             throw new BusinessException(ResultCode.CONFLICT, "不能给自己的商品发起会话");      // 409
         }
         if (!product.getStatus().isPubliclyVisible()) {
-            throw new BusinessException(ResultCode.CONFLICT,
-                    "该商品当前状态为「" + product.getStatus().getLabel() + "」，暂不可沟通");  // 409
+            // TRADING（2026-11-18 起不再公开）：仅该商品进行中交易的买卖双方可继续沟通
+            boolean tradingParticipant = product.getStatus() == ProductStatus.TRADING
+                    && tradeService.isParticipantOfActiveTrade(product.getId(), userId);
+            if (!tradingParticipant) {
+                throw new BusinessException(ResultCode.CONFLICT,
+                        "该商品当前状态为「" + product.getStatus().getLabel() + "」，暂不可沟通");  // 409
+            }
         }
 
         Long buyerId = userId;            // 发起方恒为买家
@@ -209,6 +220,21 @@ public class ConversationServiceImpl implements ConversationService {
         upd.setIsRead(1);
         messageMapper.update(upd, new LambdaQueryWrapper<Message>()
                 .eq(Message::getConversationId, conversationId)
+                .eq(Message::getReceiverId, userId)
+                .eq(Message::getIsRead, 0));
+    }
+
+    /**
+     * 我的未读消息总数（2026-11-18 迭代九：主页红点数据源）。
+     *
+     * <p>口径与 {@link #markRead} 完全一致：只数 {@code receiver_id = 我 且 is_read = 0} 的
+     * message 行——"发给我的、还没读的"。不区分会话（跨全部会话合计），
+     * 前端拿它渲染导航红点；用户点进对应会话并调已读接口后自然回落。
+     */
+    @Override
+    public long unreadCount() {
+        Long userId = SecurityUtils.getCurrentUserId();
+        return messageMapper.selectCount(new LambdaQueryWrapper<Message>()
                 .eq(Message::getReceiverId, userId)
                 .eq(Message::getIsRead, 0));
     }

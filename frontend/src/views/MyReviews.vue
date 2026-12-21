@@ -57,7 +57,27 @@
             {{ roleFilter === 'written' ? '评价对象' : '评价人' }}：{{ item.peerNickname || '匿名同学' }}
           </div>
           <div class="review-content">{{ item.content || '（未填写评价内容）' }}</div>
-          <div class="review-time">{{ formatTime(item.createTime) }}</div>
+          <!-- 2026-11-18 新增：晒图展示（无图不渲染；el-image 自带点击放大） -->
+          <div v-if="item.images && item.images.length" class="review-images">
+            <el-image
+              v-for="(url, i) in item.images"
+              :key="url"
+              :src="url"
+              :initial-index="i"
+              :preview-src-list="item.images"
+              fit="cover"
+              class="review-image"
+              preview-teleported
+            />
+          </div>
+          <div class="review-foot">
+            <span class="review-time">{{ formatTime(item.createTime) }}</span>
+            <!-- 2026-11-18 新增：修改/删除自己的评价（仅“我发表的”tab 渲染；删除后不可重评该交易） -->
+            <span v-if="roleFilter === 'written'" class="review-ops">
+              <el-button link type="primary" @click="openEdit(item)">编辑</el-button>
+              <el-button link type="danger" @click="handleDelete(item)">删除</el-button>
+            </span>
+          </div>
         </el-card>
       </div>
     </div>
@@ -72,6 +92,29 @@
         @current-change="handlePageChange"
       />
     </div>
+
+    <!-- 2026-11-18 新增：编辑自己的评价弹窗（评分 + 内容；晒图暂不在弹窗内重传，保持原有晒图不变） -->
+    <el-dialog v-model="editVisible" title="修改评价" width="480px">
+      <el-form label-width="64px">
+        <el-form-item label="评分">
+          <el-rate v-model="editForm.rating" :max="5" show-text :texts="['很差', '较差', '一般', '较好', '很好']" />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input
+            v-model="editForm.content"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            placeholder="说说这次交易的实际体验（≤500 字）"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="handleEditSave">保存修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -90,7 +133,8 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { listReviews } from '@/api/review'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { listReviews, updateReview, deleteReview } from '@/api/review'
 
 const router = useRouter()
 
@@ -140,6 +184,60 @@ function handlePageChange(page) {
 }
 
 watch(roleFilter, applyFilterChange)
+
+// ---------------- 2026-11-18 新增：修改 / 删除自己的评价 ----------------
+
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editForm = ref({ id: null, rating: 5, content: '' })
+
+function openEdit(item) {
+  editForm.value = {
+    id: item.id,
+    rating: item.rating || 5,
+    content: item.content || ''
+  }
+  editVisible.value = true
+}
+
+async function handleEditSave() {
+  if (!editForm.value.rating) {
+    ElMessage.warning('请先打分')
+    return
+  }
+  editSaving.value = true
+  try {
+    await updateReview(editForm.value.id, editForm.value.rating, editForm.value.content)
+    ElMessage.success('评价已更新，对方信誉分已同步调整')
+    editVisible.value = false
+    load()
+  } catch (e) {
+    ElMessage.error(e.message || '修改评价失败，请稍后重试')
+  } finally {
+    editSaving.value = false
+  }
+}
+
+async function handleDelete(item) {
+  try {
+    await ElMessageBox.confirm(
+      '删除后该评价对对方信誉分的贡献也会消失，且不能对这笔交易重新评价。确定删除吗？',
+      '删除评价',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return // 用户取消
+  }
+  try {
+    await deleteReview(item.id)
+    ElMessage.success('评价已删除')
+    // 若当前页删到只剩这一条，回退一页避免停在空页
+    if (records.value.length === 1 && pageNum.value > 1) pageNum.value -= 1
+    load()
+  } catch (e) {
+    ElMessage.error(e.message || '删除评价失败，请稍后重试')
+  }
+}
 
 function formatTime(value) {
   if (!value) return '-'
@@ -224,10 +322,44 @@ onMounted(load)
   word-break: break-word;
 }
 
+/* 2026-11-18 新增：晒图缩略图行 */
+.review-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.review-image {
+  width: 96px;
+  height: 96px;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
 .review-time {
   margin-top: 8px;
   font-size: 12px;
   color: #909399;
+}
+
+/* 2026-11-18 新增：卡片底部时间 + 操作按钮（编辑/删除）横排 */
+.review-foot {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.review-ops {
+  display: flex;
+  align-items: center;
+}
+
+/* 编辑/删除为 link 按钮，去掉默认间距让两个按钮紧凑排列 */
+.review-ops .el-button + .el-button {
+  margin-left: 8px;
 }
 
 .pager-row {

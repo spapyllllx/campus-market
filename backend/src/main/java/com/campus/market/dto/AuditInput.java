@@ -1,6 +1,7 @@
 package com.campus.market.dto;
 
 import com.campus.market.entity.Product;
+import com.campus.market.enums.ProductType;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -32,6 +33,15 @@ public class AuditInput {
     /** 分类名（用于判断"名称-描述-分类是否基本匹配"） */
     private String categoryName;
 
+    /**
+     * 发布类型（2026-11-19 新增）：SALE / WANT。
+     *
+     * <p>审核器需要它来判断"图片是不是必填项"：出售帖没图 = 买家无从判断成色（扣分），
+     * 求购帖没图属正常形态（需求帖往往只有一句"想收 XX"），不应扣分。
+     * 违规词、价格异常、描述完整性等规则对两种类型完全一致。
+     */
+    private ProductType productType;
+
     /** 售价 */
     private BigDecimal price;
 
@@ -47,6 +57,7 @@ public class AuditInput {
         input.setTitle(product.getTitle());
         input.setDescription(product.getDescription());
         input.setCategoryName(categoryName);
+        input.setProductType(ProductType.defaultIfNull(product.getProductType()));
         input.setPrice(product.getPrice());
         input.setOriginalPrice(product.getOriginalPrice());
         input.setHasImage(hasImage);

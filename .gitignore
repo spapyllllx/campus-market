@@ -90,3 +90,7 @@ scripts/e2e_p12/.run.lock
 
 # ============ WorkBuddy 工作区数据（非项目代码） ============
 .workbuddy/
+
+# ============ 答辩 PPT 生成工具缓存（非交付物） ============
+docs/答辩PPT完整版/.slidep/
+docs/答辩PPT完整版/.cache/

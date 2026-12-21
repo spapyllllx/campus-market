@@ -103,6 +103,7 @@ def main():
     seller = "p16smokes" + stamp
     other = "p16smokeo" + stamp
     tag = "P16SMK" + stamp
+    user_baseline = mysql_int("SELECT COUNT(*) FROM user;")  # 2026-11-18 迭代十：动态基线（场景开始前）
 
     def reg_login(username, nickname):
         call("POST", "/auth/register", {"username": username, "password": PWD, "nickname": nickname}, expect_http=200) if False else None
@@ -231,9 +232,10 @@ def main():
     # 卖家确认 → 交易中（只 accept 一次，断言该响应；重复 accept 会命中已确认守卫返回 data=null）
     st_acc, acc = call("POST", f"/trades/{trade_id}/accept", None, token=s_tok)
     eq(st_acc, 200, "卖家确认 HTTP=200")
-    eq(d(acc).get("status"), "ACCEPTED", "卖家确认后 ACCEPTED")
+    eq(d(acc).get("status"), "TRADING", "卖家确认后直接 TRADING（2026-11-18 状态机简化）")
     eq(mysql(f"SELECT status FROM product WHERE id={t_pid};"), "TRADING", "确认后商品 TRADING")
-    call("POST", f"/trades/{trade_id}/start", None, token=s_tok)
+    # 2026-11-18 迭代十：完成前置 = 买家模拟支付
+    call("POST", f"/trades/{trade_id}/pay", {"payMethod": "WECHAT"}, token=b_tok)
     _, comp = call("POST", f"/trades/{trade_id}/complete", None, token=b_tok)
     eq(d(comp).get("status"), "COMPLETED", "完成后 COMPLETED")
     eq(mysql(f"SELECT status FROM product WHERE id={t_pid};"), "SOLD", "完成交易后商品 SOLD")
@@ -307,8 +309,10 @@ def main():
     left = mysql_int(f"SELECT COUNT(*) FROM user WHERE {cond};")
     eq(left, 0, "清理后 p16smoke* 用户数")
     # 回基线核对（不含 admin 与 44 分类）
+    # 2026-11-18 迭代十：基线不再写死 1（演示种子 / 用户自注册账号都是合法存量），
+    # 改为"回到脚本开始前的用户数"——脚本开头已记录 user_baseline
     base_user = mysql_int("SELECT COUNT(*) FROM user;")
-    ok(base_user == 1, "用户总数回到基线 1（仅 admin）", f"实际 {base_user}")
+    ok(base_user == user_baseline, f"用户总数回到基线 {user_baseline}", f"实际 {base_user}")
 
     print(f"\n===== P16 场景2~7 冒烟结果：{PASS} 通过 / {FAIL} 失败 =====")
     sys.exit(0 if FAIL == 0 else 1)

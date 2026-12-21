@@ -1,0 +1,74 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>05 · 证据墙</Text>
+      <Text style={{ fontSize: 13, color: '#5A6B82' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>证据墙：这条链是跑出来的，不是画出来的</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 14, flexDirection: 'column', gap: 12 }}>
+      {/* KPI 四联 */}
+      <Box style={{ height: 104, flexDirection: 'row', gap: 14 }}>
+        {[
+          { n: '98', u: '后端测试', s: '0 失败', c: '#1E4FA8' },
+          { n: '47', u: 'HTTP 冒烟', s: '0 失败', c: '#3D7BD9' },
+          { n: '19', u: '浏览器 E2E', s: '0 失败', c: '#0E3F8C' },
+          { n: '12', u: '主链路截图', s: '连续产出', c: '#1E4FA8' },
+        ].map(it => (
+          <Box key={it.u} style={{ flex: 1, background: it.c, borderRadius: 6, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 2 }}>
+            <Text style={{ fontSize: 48, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1 }}>{it.n}</Text>
+            <Text style={{ fontSize: 16, color: '#FFFFFF' }}>{it.u} · {it.s}</Text>
+          </Box>
+        ))}
+      </Box>
+      {/* 主链路库内实况 */}
+      <Box style={{ height: 210, flexDirection: 'column', gap: 5 }}>
+        <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E4FA8' }}>一条完整主链路的库内实况（P16 E2E，stamp 239545）</Text>
+        <Table
+          style={{ width: '100%', height: 184 }}
+          defaultTextStyle={{ fontSize: 13, textAlign: 'left', color: '#1A2230' }}
+          defaultCellStyle={{ border: { left: { width: 1, color: '#E5E7EB' }, right: { width: 1, color: '#E5E7EB' }, top: { width: 1, color: '#E5E7EB' }, bottom: { width: 1, color: '#E5E7EB' } } }}
+          cells={[
+            [
+              { text: '业务动作', textStyle: { bold: true, color: '#FFFFFF', fontSize: 14 }, cellStyle: { background: { color: '#0E3F8C' } } },
+              { text: '数据库实况', textStyle: { bold: true, color: '#FFFFFF', fontSize: 14 }, cellStyle: { background: { color: '#0E3F8C' } } },
+            ],
+            ['发起→确认→开始→完成', 'trade.status = COMPLETED'],
+            [
+              { text: '交易完成', cellStyle: { background: { color: '#F7F9FC' } } },
+              { text: 'product.status = SOLD（ON_SALE→TRADING→SOLD 同事务）', cellStyle: { background: { color: '#F7F9FC' } } },
+            ],
+            ['双向评价（买 1 星 / 卖 5 星）', 'review 两条，防自评/防重复/防伪造均校验'],
+            [
+              { text: '信誉重算', cellStyle: { background: { color: '#F7F9FC' } } },
+              { text: '卖家 100 → 98（1 星 = −2）；买家 100（+2 封顶）', textStyle: { color: '#D9534F', bold: true }, cellStyle: { background: { color: '#F7F9FC' } } },
+            ],
+            ['后台统计', 'completed_trades=1、received_reviews=1，与库一致'],
+          ]}
+        />
+      </Box>
+      {/* 七大场景验收 */}
+      <Box style={{ flex: 1, flexDirection: 'column', gap: 6 }}>
+        <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1E4FA8' }}>七大核心场景验收（总指令第四十四条）</Text>
+        <Box style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[
+            '正常商品全链路 E2E 19/0', '违规商品 REJECT 不公开', 'MANUAL_REVIEW 人工通过/拒绝',
+            'Agent 失败转人工', '交易四态 + 防重复发起', '评价→信誉更新', '权限越权 403 / 改信誉 405',
+          ].map((t, i) => (
+            <Box key={i} style={{ width: 370, height: 40, background: '#E9F3EE', border: '1px solid #1F6E4E', borderRadius: 4, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <FAIcon name='check-circle' style={{ fill: '#1F6E4E', width: 18, height: 18 }} />
+              <Text style={{ fontSize: 14, color: '#1A2230' }}>{i + 1}. {t}</Text>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#5A6B82' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>23 / 25</Text>
+    </Box>
+  </Box>
+</Slide>

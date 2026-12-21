@@ -64,6 +64,14 @@ const routes = [
     meta: { title: '我的收藏', requiresAuth: true }
   },
   {
+    // 2026-11-20 迭代十五：求购推荐 —— 我的求购帖 × 商品广场在售匹配
+    // （契约 §8.2.1 GET /products/want-recommendations）。告诉求购的人"你要的东西广场已经有了"。
+    path: '/want-matches',
+    name: 'MyWantMatches',
+    component: () => import('@/views/MyWantMatches.vue'),
+    meta: { title: '求购推荐', requiresAuth: true }
+  },
+  {
     // P10：我的会话列表（平台内沟通入口）
     path: '/conversations',
     name: 'ConversationList',
@@ -126,6 +134,14 @@ const routes = [
         meta: { title: '数据统计', requiresAuth: true, requiresAdmin: true }
       },
       {
+        // 2026-11-19 新增：管理员商品管理（全量商品浏览 + 违规下架，理由必填）。
+        // 补的洞：待复核队列只收 MANUAL_REVIEW 商品，已上架的问题商品此前无处置入口。
+        path: 'products',
+        name: 'AdminProductManage',
+        component: () => import('@/views/admin/ProductManage.vue'),
+        meta: { title: '商品管理', requiresAuth: true, requiresAdmin: true }
+      },
+      {
         // P9：管理员商品审核工作台（待复核队列 + 人工通过/拒绝 + 审核历史）。
         path: 'audits',
         name: 'AdminAuditManage',
@@ -137,6 +153,20 @@ const routes = [
         name: 'AdminCategoryManage',
         component: () => import('@/views/admin/CategoryManage.vue'),
         meta: { title: '分类管理', requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        // 2026-11-18 违约与售后处理 L1：违约处理工作台（待处理申报 + 确认扣分 + 信誉日志）
+        path: 'breaches',
+        name: 'AdminBreachManage',
+        component: () => import('@/views/admin/BreachManage.vue'),
+        meta: { title: '违约处理', requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        // 2026-11-18 举报功能：商品举报处理（成立→下架 / 驳回→不变）
+        path: 'reports',
+        name: 'AdminReportManage',
+        component: () => import('@/views/admin/ReportManage.vue'),
+        meta: { title: '举报处理', requiresAuth: true, requiresAdmin: true }
       }
     ]
   },

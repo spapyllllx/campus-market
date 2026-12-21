@@ -173,7 +173,8 @@ def main():
     check(bool(main_trade_id), "发起交易成功")
     # 推到 COMPLETED
     call("POST", f"/trades/{main_trade_id}/accept", None, token=seller_token, expect_http=200)
-    call("POST", f"/trades/{main_trade_id}/start", None, token=seller_token, expect_http=200)
+    # 2026-11-18 迭代十：完成前置 = 买家模拟支付
+    call("POST", f"/trades/{main_trade_id}/pay", {"payMethod": "WECHAT"}, token=buyer_token, expect_http=200)
     call("POST", f"/trades/{main_trade_id}/complete", None, token=buyer_token, expect_http=200)
     check(sql_scalar(f"SELECT status FROM trade WHERE id={main_trade_id};") == "COMPLETED", "主测交易已 COMPLETED")
 
@@ -183,7 +184,6 @@ def main():
     _, body = call("POST", "/trades", {"conversationId": conv_p, "productId": p_prog}, token=buyer_token, expect_http=200)
     prog_trade_id = (body or {}).get("data", {}).get("id")
     call("POST", f"/trades/{prog_trade_id}/accept", None, token=seller_token, expect_http=200)
-    call("POST", f"/trades/{prog_trade_id}/start", None, token=seller_token, expect_http=200)
 
     # ---------------- ① 正常互评 ----------------
     print("\n---- ① 正常互评（reviewee 由后端推导）----")

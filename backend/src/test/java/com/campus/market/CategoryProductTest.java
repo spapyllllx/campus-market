@@ -275,7 +275,8 @@ class CategoryProductTest {
         assertEquals(HttpStatus.FORBIDDEN, delete("/products/" + pid, tokenB).getStatusCode());
 
         // B 看 A 的商品详情 → 403
-        // P5 起可见性随状态变化：ON_SALE / TRADING 任何人可看，其余状态仅本人 / 管理员可见。
+        // P5 起可见性随状态变化；2026-11-18 起 ON_SALE 任何人可看、TRADING 仅买卖双方/管理员，
+        // 其余状态仅本人 / 管理员可见。
         // 这里验的是"非公开商品不外泄"，所以显式造出"待审核"前置状态 ——
         // P7 起发布即同步审核，本夹具商品发布后会直接落到售，不再天然停在待审核。
         prepareStatus(pid, "PENDING_REVIEW");

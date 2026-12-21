@@ -9,7 +9,8 @@
 用法（Git Bash，项目根目录）：
     source scripts/dev-env.sh
     python scripts/demo_seed.py            # 造数据并打印商品 ID
-    python scripts/demo_seed.py --clean    # 清理全部 demoseed 开头的测试数据
+    python scripts/demo_seed.py --want-only  # 只补求购演示帖（不动已有出售商品）
+    python scripts/demo_seed.py --clean    # 清理全部 demoseed 开头的测试数据（含求购帖）
 
 说明：
 - 测试数据统一 demoseed 前缀，不污染 p5_e2e_seed 的数据；
@@ -137,6 +138,22 @@ def first_image(subdir):
     return files[0] if files else None
 
 
+# 求购演示帖（迭代十四 product_type=WANT）：把"需求"这一面也铺上数据，
+# 否则 /market?type=WANT 永远是空态，演示时没东西可点。
+# 字段：(一级分类, 二级分类, 标题, 描述, 预算, 图片目录或 None, 浏览量)
+# 偶数条故意不给图 —— 用来演示列表的「求购需求 · 暂无图片」占位图兜底。
+WANTS = [
+    ("电子数码", "数码配件", "求购 24 寸二手显示器（预算 300）",
+     "想收一台 24 寸显示器接笔记本，屏幕无坏点无亮斑即可，可到宿舍看货。", 300, "03", 18),
+    ("图书教材", "考研考公", "求购考研数学复习全书（带笔记更好）",
+     "准备二战，收一本九成新的复习全书，有手写笔记的优先，价格好商量。", 40, None, 9),
+    ("代步出行", "自行车", "求购二手自行车（能正常骑就行）",
+     "宿舍到教学楼有点远，收一辆能正常骑的车，预算 200 左右，可自提。", 200, "04", 25),
+    ("家居家电", "小家电", "求购宿舍用小电风扇（要静音）",
+     "宿舍没空调，收一台小风扇，静音一点更好，预算 60。", 60, None, 12),
+]
+
+
 def do_clean():
     ok = sql("DELETE FROM product_image WHERE product_id IN (SELECT id FROM product "
              f"WHERE user_id IN (SELECT id FROM user WHERE username LIKE '{PREFIX}%'));"
@@ -149,6 +166,49 @@ def do_clean():
     return 0 if ok else 1
 
 
+def seed_wants(tree, token, seller):
+    """只铺求购帖（不动已有出售商品）：python scripts/demo_seed.py --want-only
+
+    为什么单独一个开关：出售演示数据可能已经在库里，再跑一遍默认流程会重复发 13 件商品；
+    这里只补"需求"这一面，失败也不影响既有数据。
+    """
+    created = []
+    for parent_name, child_name, title, desc, budget, img_dir, views in WANTS:
+        category_id = find_category(tree, parent_name, child_name)
+        if not category_id:
+            print(f"[跳过] 找不到分类 {parent_name}/{child_name}：{title}")
+            continue
+        payload = {"type": "WANT", "categoryId": category_id, "title": title,
+                   "description": desc, "price": budget,
+                   "conditionLevel": "LIKE_NEW", "tradeMethod": "FACE_TO_FACE",
+                   "tradeLocation": "东区食堂门口"}
+        _, resp = call("POST", "/products", payload, token=token)
+        pid = ((resp or {}).get("data") or {}).get("id")
+        if not pid:
+            print(f"[发布失败] {title}: {resp}")
+            continue
+        # 求购帖本身能过审（规则引擎已对 WANT 豁免"无图"与"标题词块"两条），
+        # 但演示数据仍直接改库置 ON_SALE：与出售演示数据同一套口径，
+        # 不受审核规则调参影响（否则改一次阈值演示数据就全掉出广场）。
+        sql(f"UPDATE product SET status='ON_SALE', view_count={views} WHERE id={pid};")
+        if img_dir:
+            image = first_image(img_dir)
+            if image:
+                upload_image(pid, image, token)
+        created.append({"id": pid, "title": title, "budget": budget,
+                        "image": bool(img_dir), "status": "ON_SALE"})
+
+    print(json.dumps({
+        "want_seller_username": seller,
+        "want_seller_password": PWD,
+        "created_count": len(created),
+        "wants": created,
+        "frontend": "http://localhost:5173/market?type=WANT",
+        "clean_cmd": "python scripts/demo_seed.py --clean",
+    }, ensure_ascii=False, indent=2))
+    return 0 if len(created) == len(WANTS) else 1
+
+
 def main():
     if "--clean" in sys.argv:
         return do_clean()
@@ -158,11 +218,13 @@ def main():
         return 2
 
     stamp = str(int(time.time()))[-6:]
+    want_only = "--want-only" in sys.argv
     seller = PREFIX + stamp
     login = {"username": seller, "password": PWD}
 
     call("POST", "/auth/register",
-         {"username": seller, "password": PWD, "nickname": "校园演示卖家"})
+         {"username": seller, "password": PWD,
+          "nickname": "校园演示需求方" if want_only else "校园演示卖家"})
     _, body = call("POST", "/auth/login", login)
     token = (body or {}).get("data", {}).get("token")
     if not token:
@@ -171,6 +233,9 @@ def main():
 
     _, body = call("GET", "/categories/tree")
     tree = (body or {}).get("data") or []
+
+    if want_only:
+        return seed_wants(tree, token, seller)
 
     created = []
     for parent_name, child_name, title, desc, price, original, img_dir, status, views in PRODUCTS:

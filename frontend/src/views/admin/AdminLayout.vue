@@ -67,7 +67,10 @@ const store = useUserStore()
 
 const navItems = [
   { to: '/admin/stats', label: '数据统计' },
+  { to: '/admin/products', label: '商品管理' },
   { to: '/admin/audits', label: '商品审核' },
+  { to: '/admin/breaches', label: '违约处理' },
+  { to: '/admin/reports', label: '举报处理' },
   { to: '/admin/categories', label: '分类管理' }
 ]
 

@@ -16,11 +16,17 @@
           <circle cx="8.5" cy="9.5" r="1.6" />
           <path d="M21 16l-5-5L7 20" />
         </svg>
-        <span>暂无图片</span>
+        <!-- 求购帖的图片是可选项（0~6 张），无图是常态而不是缺陷 —— 文案要说清这一点 -->
+        <span>{{ isWant ? '求购需求 · 暂无图片' : '暂无图片' }}</span>
       </div>
 
+      <!-- 求购角标：与出售卡片一眼可区分（2026-11-19 求购/需求广场） -->
+      <el-tag v-if="isWant" class="corner corner-want" type="success" effect="dark" size="small">
+        求购
+      </el-tag>
+
       <!-- 「交易中」与「在售」必须一眼能区分（任务书①要求 TRADING 要有标注） -->
-      <el-tag v-if="isTrading" class="corner" type="warning" effect="dark" size="small">交易中</el-tag>
+      <el-tag v-else-if="isTrading" class="corner" type="warning" effect="dark" size="small">交易中</el-tag>
 
       <!-- P6：「我的收藏」里商品已下架 / 售出时，在图上直接说明"为什么买不到" -->
       <div v-if="!clickable && unavailableReason" class="mask">
@@ -32,6 +38,8 @@
       <div class="title" :title="product.title">{{ product.title }}</div>
 
       <div class="price-row">
+        <!-- 只有求购帖需要标"期望价"（出售帖的金额语义自明，加标签反而噪声） -->
+        <span v-if="isWant" class="price-tag">{{ product.priceLabel || '期望价' }}</span>
         <span class="price"><span class="yen">￥</span>{{ formatAmount(product.price) }}</span>
         <span v-if="hasOriginalPrice" class="original">￥{{ formatAmount(product.originalPrice) }}</span>
       </div>
@@ -68,7 +76,7 @@
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { PRODUCT_STATUS } from '@/constants/enums'
+import { PRODUCT_STATUS, PRODUCT_TYPE } from '@/constants/enums'
 
 const props = defineProps({
   product: { type: Object, required: true },
@@ -83,6 +91,9 @@ const props = defineProps({
 const router = useRouter()
 
 const isTrading = computed(() => props.product.status === PRODUCT_STATUS.TRADING)
+
+/** 求购需求帖：角标、价格语义、无图文案都随它变（类型由后端返回，前端不猜） */
+const isWant = computed(() => props.product.productType === PRODUCT_TYPE.WANT)
 
 /** 封面比例：varied 时按 id 在若干个竖向/方形比例间轮换，形成瀑布流节奏 */
 const ASPECTS = ['4 / 5', '3 / 4', '1 / 1', '5 / 6', '4 / 5']
@@ -174,6 +185,22 @@ function goDetail() {
   top: 10px;
   right: 10px;
   box-shadow: var(--cm-shadow-sm);
+}
+
+/* 求购角标用绿色，与"交易中"的橙色区分开，避免两种角标被看成一回事 */
+.corner-want {
+  background: #12b76a;
+  border-color: #12b76a;
+}
+
+.price-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #12b76a;
+  background: rgba(18, 183, 106, 0.1);
+  border-radius: var(--cm-radius-pill);
+  padding: 2px 7px;
+  line-height: 1.4;
 }
 
 /* ---- P6：不可交易状态（「我的收藏」里已下架/售出的商品）---- */

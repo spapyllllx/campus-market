@@ -1,0 +1,45 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  {/* 顶部主色块 */}
+  <Box style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <Box style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 250, background: '#1E4FA8' }} />
+    <Box style={{ position: 'absolute', top: 250, left: 0, width: '100%', height: 8, background: '#FFC107' }} />
+    {/* 顶部细标签 */}
+    <Box style={{ position: 'absolute', top: 40, left: 72, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <Box style={{ width: 8, height: 34, background: '#FFC107' }} />
+      <Text style={{ fontSize: 20, color: '#FFFFFF', letterSpacing: 2 }}>课程综合设计 · 系统答辩</Text>
+    </Box>
+    {/* 英文长标题 */}
+    <Text style={{ position: 'absolute', top: 108, left: 72, fontFamily: 'Times New Roman', fontSize: 30, color: '#C9D9F2', letterSpacing: 1 }}>
+      Campus Smart Second-hand Trading &amp; Management System
+    </Text>
+    {/* 中文主标 */}
+    <Text style={{ position: 'absolute', top: 168, left: 72, fontSize: 60, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1.1 }}>
+      校园智能闲置物品交易与管理系统
+    </Text>
+    {/* 副标 */}
+    <Text style={{ position: 'absolute', top: 300, left: 72, fontSize: 28, color: '#0E3F8C', fontWeight: 'bold' }}>
+      带 AI 智能审核 · 交易闭环 · 信用反馈的校园治理型平台
+    </Text>
+    <Text style={{ position: 'absolute', top: 356, left: 72, fontSize: 22, color: '#4A5568', lineHeight: 1.6 }}>
+      商品必须过审才能上市，交易必须走完四态才能结算，评价必须落到信誉分才算结束。
+    </Text>
+    {/* 底部信息条 */}
+    <Box style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: 150, background: '#F7F9FC', borderTop: '1px solid #D6DCE5', paddingLeft: 72, paddingTop: 30, flexDirection: 'column', gap: 14 }}>
+      <Box style={{ flexDirection: 'row', gap: 60 }}>
+        <Box style={{ flexDirection: 'column', gap: 6 }}>
+          <Text style={{ fontSize: 15, color: '#5A6B82' }}>答辩人</Text>
+          <Text style={{ fontSize: 22, color: '#1A2230', fontWeight: 'bold' }}>spapy</Text>
+        </Box>
+        <Box style={{ flexDirection: 'column', gap: 6 }}>
+          <Text style={{ fontSize: 15, color: '#5A6B82' }}>技术栈</Text>
+          <Text style={{ fontSize: 22, color: '#1A2230', fontWeight: 'bold' }}>Vue 3 · Spring Boot · MySQL 8</Text>
+        </Box>
+        <Box style={{ flexDirection: 'column', gap: 6 }}>
+          <Text style={{ fontSize: 15, color: '#5A6B82' }}>测试基线</Text>
+          <Text style={{ fontSize: 22, color: '#1E4FA8', fontWeight: 'bold' }}>98 / 47 / 19 全绿</Text>
+        </Box>
+      </Box>
+      <Text style={{ fontSize: 16, color: '#5A6B82' }}>2026 年 11 月 · 完整讲解版（适配 15 分钟答辩）</Text>
+    </Box>
+  </Box>
+</Slide>

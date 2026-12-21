@@ -6,6 +6,7 @@ import com.campus.market.dto.ProductQuery;
 import com.campus.market.dto.ProductSaveRequest;
 import com.campus.market.dto.ProductStatusUpdateRequest;
 import com.campus.market.dto.ProductVO;
+import com.campus.market.dto.WantRecommendVO;
 import com.campus.market.enums.ProductStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -52,6 +53,17 @@ public interface ProductService {
     PageResult<ProductVO> listPublic(ProductQuery query);
 
     /**
+     * 求购推荐（2026-11-20 迭代十五，接口契约 §8.2.1）：
+     * 对当前用户<b>在售中</b>（{@code ON_SALE}）的每条求购帖（{@code WANT}），
+     * 在商品广场（{@code SALE + ON_SALE + 非本人发布}）里找"你要的东西已经有人出了"的匹配。
+     *
+     * <p>返回按求购帖创建时间倒序；匹配分两档：{@code matched}（关键词命中，主证据）与
+     * {@code similar}（同分类补充）。不传分页：一个用户的求购帖通常个位数，一次拉全即可
+     * （上限由实现层控制）。
+     */
+    List<WantRecommendVO> wantRecommendations();
+
+    /**
      * 我的商品列表（分页），可按状态筛选。按更新时间倒序。
      *
      * @param statuses 状态筛选；{@code null} 或空表示不筛选（"全部"）。
@@ -72,8 +84,12 @@ public interface ProductService {
      *
      * <p><b>P5 起可见性规则（取代 P3/P4 的"仅本人或管理员"）</b>：
      * <ul>
-     *   <li>{@code ON_SALE / TRADING}（{@link ProductStatus#isPubliclyVisible()}）：
+     *   <li>{@code ON_SALE}（{@link ProductStatus#isPubliclyVisible()}）：
      *       <b>任何人可见，包括未登录游客</b>——公开市场点进详情必须能看，否则浏览链路断掉；</li>
+     *   <li>{@code TRADING}（2026-11-18 迭代十一收紧）：
+     *       <b>仅属主、该商品进行中交易的成交买家、管理员可见</b>；
+     *       其余登录用户与游客一律 <b>404</b>（隐私 by 404：不暴露"正在被别人交易"）；
+     *       判断参与方走 {@code TradeService#isParticipantOfActiveTrade}，与发起会话/收藏同一口径；</li>
      *   <li>其余状态（待审核 / AI审核中 / 审核通过待上架 / 审核拒绝 / 人工复核中 / 已售出 / 已下架）：
      *       <b>仅本人与管理员可见</b>，他人 403、游客 401。
      *       已售出商品不公开，但成交双方与管理员仍可查历史；</li>

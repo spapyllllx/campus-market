@@ -2,12 +2,31 @@
   <div class="market">
     <div class="market-head">
       <div>
-        <h2 class="head-title">{{ isSearchPage ? '搜索结果' : '商品广场' }}</h2>
-        <p class="head-sub">
-          {{ isSearchPage ? '下面是符合筛选条件的在售商品' : '看看同学们都在出什么闲置（仅展示已通过审核的在售商品）' }}
-        </p>
+        <h2 class="head-title">{{ headTitle }}</h2>
+        <p class="head-sub">{{ headSub }}</p>
       </div>
-      <el-button v-if="store.isLogin" type="primary" @click="router.push('/publish')">我也要发布</el-button>
+      <el-button type="primary" @click="router.push(publishTarget)">{{ publishLabel }}</el-button>
+    </div>
+
+    <!-- 2026-11-19 求购/需求广场：出售与求购是两个独立口径（后端按 product_type 过滤），
+         切换写进 URL（?type=WANT），刷新/分享/后退都保持同一个 tab -->
+    <div class="type-tabs">
+      <button
+        class="type-tab"
+        :class="{ 'is-active': filters.type === PRODUCT_TYPE.SALE }"
+        @click="switchType(PRODUCT_TYPE.SALE)"
+      >
+        出售
+        <span class="type-tab-sub">同学在出的闲置</span>
+      </button>
+      <button
+        class="type-tab"
+        :class="{ 'is-active': filters.type === PRODUCT_TYPE.WANT }"
+        @click="switchType(PRODUCT_TYPE.WANT)"
+      >
+        求购
+        <span class="type-tab-sub">同学想收的东西</span>
+      </button>
     </div>
 
     <!-- 一级分类快捷入口：广场的主要使用方式是"按分类逛"。
@@ -33,7 +52,7 @@
       </div>
     </div>
 
-    <ProductFilter :model-value="filters" :loading="loading" @search="handleSearch" />
+    <ProductFilter :model-value="filters" :loading="loading" :type="filters.type" @search="handleSearch" />
 
     <!-- 错误态：给出重试入口，而不是一片空白 -->
     <el-alert
@@ -69,7 +88,7 @@
       <div v-else-if="!loading && !errorMsg && records.length === 0" class="state-block">
         <el-empty :description="emptyText">
           <el-button v-if="hasAnyFilter" type="primary" @click="handleResetFromEmpty">清除筛选条件</el-button>
-          <el-button v-else-if="store.isLogin" @click="router.push('/publish')">去发布第一件闲置</el-button>
+          <el-button v-else-if="store.isLogin" @click="router.push(publishTarget)">{{ publishLabel }}</el-button>
         </el-empty>
       </div>
 
@@ -126,16 +145,18 @@ import ProductFilter from '@/components/ProductFilter.vue'
 import { listPublicProducts } from '@/api/product'
 import { getCategoryTree } from '@/api/category'
 import { useUserStore } from '@/stores/user'
-import { PRODUCT_SORT } from '@/constants/enums'
+import { PRODUCT_SORT, PRODUCT_TYPE } from '@/constants/enums'
 
 const route = useRoute()
 const router = useRouter()
 const store = useUserStore()
 
 /** 与路由 query 保持同步的字段（其余 query 忽略） */
-const SYNC_KEYS = ['keyword', 'categoryId', 'minPrice', 'maxPrice', 'status', 'sort', 'pageNum']
+const SYNC_KEYS = ['type', 'keyword', 'categoryId', 'minPrice', 'maxPrice', 'status', 'sort', 'pageNum']
 
 const filters = reactive({
+  /** 出售 / 求购 tab —— 与后端 product_type 同名字段（缺省 SALE，与后端默认一致） */
+  type: PRODUCT_TYPE.SALE,
   keyword: '',
   categoryId: '',
   minPrice: '',
@@ -153,15 +174,38 @@ const errorMsg = ref('')
 const topCategories = ref([])
 
 const isSearchPage = computed(() => route.path === '/search')
+const isWantTab = computed(() => filters.type === PRODUCT_TYPE.WANT)
 const hasAnyFilter = computed(
   () => Boolean(filters.keyword || filters.categoryId || filters.minPrice || filters.maxPrice || filters.status)
 )
-const emptyText = computed(() => (hasAnyFilter.value ? '没有找到符合条件的商品' : '暂时还没有在售的商品'))
+const emptyText = computed(() => {
+  if (hasAnyFilter.value) {
+    return isWantTab.value ? '没有找到符合条件的求购需求' : '没有找到符合条件的商品'
+  }
+  return isWantTab.value ? '还没有同学发布求购需求' : '暂时还没有在售的商品'
+})
+
+/* ---- 文案：一个页面两套业务语言，切换 tab 即切换（均由类型推导，不在模板里散落三元表达式） ---- */
+const headTitle = computed(() => {
+  if (isSearchPage.value) return isWantTab.value ? '求购搜索结果' : '搜索结果'
+  return isWantTab.value ? '求购广场' : '商品广场'
+})
+const headSub = computed(() => {
+  if (isWantTab.value) {
+    return '同学想收的东西都在这里 —— 你有货，可以直接联系对方、发起交易（仅展示已通过审核的需求）'
+  }
+  return isSearchPage.value
+    ? '下面是符合筛选条件的在售商品'
+    : '看看同学们都在出什么闲置（仅展示已通过审核的在售商品）'
+})
+const publishTarget = computed(() => (isWantTab.value ? '/publish?type=WANT' : '/publish'))
+const publishLabel = computed(() => (isWantTab.value ? '我要求购' : '我也要出售'))
 
 // ------------------------------------------------------------------ 路由 ↔ 状态
 
 function readRoute() {
   const q = route.query
+  filters.type = q.type === PRODUCT_TYPE.WANT ? PRODUCT_TYPE.WANT : PRODUCT_TYPE.SALE
   filters.keyword = q.keyword || ''
   filters.categoryId = q.categoryId || ''
   filters.minPrice = q.minPrice ?? ''
@@ -175,6 +219,8 @@ function readRoute() {
 /** 当前筛选状态 → 查询参数（默认值不写进 URL，保持地址干净） */
 function buildQuery() {
   const q = {}
+  // 出售是默认 tab，不写进 URL；求购必须显式带上，否则刷新就跳回出售
+  if (filters.type === PRODUCT_TYPE.WANT) q.type = PRODUCT_TYPE.WANT
   if (filters.keyword) q.keyword = String(filters.keyword)
   if (filters.categoryId) q.categoryId = String(filters.categoryId)
   if (filters.minPrice !== '' && filters.minPrice != null) q.minPrice = String(filters.minPrice)
@@ -228,6 +274,7 @@ async function load() {
     const page = await listPublicProducts({
       pageNum: pageNum.value,
       pageSize: pageSize.value,
+      type: filters.type,
       keyword: filters.keyword || undefined,
       categoryId: filters.categoryId || undefined,
       minPrice: filters.minPrice === '' ? undefined : filters.minPrice,
@@ -296,6 +343,19 @@ async function pickCategory(id) {
   await navigate(buildQuery(), '/search')
 }
 
+/**
+ * 切换「出售 / 求购」tab。
+ *
+ * <p>切换时清空页码（第 2 页在新 tab 里未必存在），但**保留关键词与分类** ——
+ * 用户常常是"搜了某样东西，想看看有没有人卖 / 有没有人收"，清空反而要多操作一次。
+ */
+async function switchType(type) {
+  if (filters.type === type) return
+  filters.type = type
+  pageNum.value = 1
+  await navigate(buildQuery())
+}
+
 async function handlePageChange(page) {
   pageNum.value = page
   await navigate(buildQuery())
@@ -335,6 +395,51 @@ function skeletonAspect(n) {
   margin-top: 8px;
   font-size: var(--cm-text-sm);
   color: var(--cm-text-3);
+}
+
+/* ---- 出售 / 求购 tab（2026-11-19） ---- */
+.type-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.type-tab {
+  flex: 1;
+  max-width: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  cursor: pointer;
+  padding: 12px 18px;
+  border-radius: var(--cm-radius-lg);
+  border: 1px solid var(--cm-border);
+  background: var(--cm-surface);
+  color: var(--cm-text-2);
+  font-size: 15px;
+  font-weight: 700;
+  transition: border-color var(--cm-duration) var(--cm-ease),
+    background var(--cm-duration) var(--cm-ease),
+    box-shadow var(--cm-duration) var(--cm-ease);
+}
+
+.type-tab:hover {
+  border-color: var(--cm-brand);
+  color: var(--cm-brand);
+}
+
+.type-tab.is-active {
+  background: var(--cm-brand);
+  border-color: var(--cm-brand);
+  color: #fff;
+  box-shadow: var(--cm-shadow-brand);
+}
+
+.type-tab-sub {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.72;
 }
 
 /* ---- 21st.dev 风横向滚动分类条 ---- */

@@ -146,7 +146,8 @@ def main():
 
     def to_completed(tid):
         act(tid, "accept", s_token)
-        act(tid, "start", s_token)
+        # 2026-11-18 迭代十：完成前置 = 买家模拟支付
+        act(tid, "pay", b_token, {"payMethod": "WECHAT"})
         act(tid, "complete", b_token)
 
     t1 = create_trade(p1); to_completed(t1["id"])

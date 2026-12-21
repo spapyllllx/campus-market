@@ -39,13 +39,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li><b>商品 ON_SALE 之外发起 → 409</b>、<b>已有 active 交易再发起 → 409</b>、会话前置校验（不一致 409 / 不存在 410）；
  *       → {@link #createTradeIsGuarded}</li>
  *   <li><b>非参与者 403</b>、非买家发起 403、非卖家执行卖家动作 403 → {@link #createTradeIsGuarded} / {@link #sellerActionsAndCompletion}</li>
- *   <li><b>卖家确认 accept → ACCEPTED 且商品同事务 TRADING</b>、<b>start → TRADING</b>、
+ *   <li><b>确认即占用</b>（2026-11-18 迭代十一，spapy 任务书）：发起不改商品状态 —— PENDING 阶段商品保持
+ *       ON_SALE 继续公开（他人可浏览/沟通，再发起交易 409 拦截）；<b>卖家确认 accept 同事务 ON_SALE → TRADING</b>
+ *       （不再经过 ACCEPTED）、
  *       <b>complete → COMPLETED 且商品同事务 SOLD</b> → {@link #sellerActionsAndCompletion}</li>
  *   <li><b>状态非法流转（含终态再流转）→ 409</b> → {@link #sellerActionsAndCompletion}</li>
- *   <li><b>cancel → CANCELLED</b>；交易中取消时商品回退 ON_SALE（P11-D2 新增的回退边）
+ *   <li><b>cancel → CANCELLED</b>：确认后取消商品回退 ON_SALE（迭代十一：确认即占用）
  *       → {@link #cancelFlowAndTradingToOnSaleRollback}</li>
  *   <li><b>我的交易列表（买/卖双向 + role/status/productId 筛选 + 参数校验）</b>、
- *       <b>详情越权 403 / 不存在 410 / 未登录 401</b> → {@link #listDetailAndAccessControl}</li>
+ *       <b>交易中商品详情越权 404（隐私 by 404）/ 不存在 410 / 未登录 401</b> → {@link #listDetailAndAccessControl}</li>
  *   <li><b>status 多值筛选（P12 新增）</b>：聚合档「进行中 / 已完成+已取消」、**多值结果 == 各单值结果并集**、
  *       空白段/尾逗号/重复值容错、任一非法值 400、与 role / productId 叠加
  *       → {@link #listSupportsMultiValueStatusFilter}</li>
@@ -81,7 +83,7 @@ class TradeFlowTest {
     private final String userA = "p11t" + SUFFIX;
     /** 卖家（发布商品、确认交易） */
     private final String userB = "p11t" + Long.toString(SEED + 7717, 36);
-    /** 第三方（非参与方，验证越权 403） */
+    /** 第三方（非参与方，验证越权 404/403） */
     private final String userC = "p11t" + Long.toString(SEED + 3391, 36);
 
     private String tokenA;
@@ -95,7 +97,7 @@ class TradeFlowTest {
     private Long mainConvId;
     private Long mainTradeId;
 
-    /** 取消链路专用商品：验证"交易中取消 → 商品回到在售"（TRADING → ON_SALE） */
+    /** 取消链路专用商品：验证"确认后取消 → 商品回到在售"（TRADING → ON_SALE） */
     private Long cancelProductId;
     private Long cancelConvId;
 
@@ -151,12 +153,15 @@ class TradeFlowTest {
         // 买家此刻还不能做任何流转（按钮态由后端给）：只能等待卖家
         assertEquals(Boolean.TRUE, vo.get("canCancel"), "未进终态时可取消");
         assertEquals(Boolean.FALSE, vo.get("canAccept"), "买家不能确认");
-        assertEquals(Boolean.FALSE, vo.get("canStart"), "买家不能开始交易");
         assertEquals(Boolean.FALSE, vo.get("canComplete"), "PENDING 不能完成");
+        assertEquals(mainConvId, ((Number) vo.get("conversationId")).longValue(),
+                "conversationId 应按 商品+买卖双方 三元组反查（供前端进入沟通）");
 
-        // 库里落了一行 PENDING，且**商品状态没被改动**（发起交易不占用商品状态位）
+        // 库里落了一行 PENDING；迭代十一（确认即占用）：发起不改商品状态，PENDING 阶段商品保持在售公开
         assertEquals("PENDING", tradeStatusOf(mainTradeId), "trade 行应为 PENDING");
-        assertEquals("ON_SALE", productStatusOf(mainProductId), "发起交易不得改动商品状态");
+        assertEquals("ON_SALE", productStatusOf(mainProductId), "确认即占用：PENDING 阶段商品应保持在售（公开可见）");
+        assertEquals(HttpStatus.OK, get("/products/" + mainProductId, tokenC).getStatusCode(),
+                "PENDING 阶段商品仍公开，路人详情应 200");
 
         // 参数 E 的快照语义：卖家之后改价，本笔交易价格不受影响
         jdbcTemplate.update("UPDATE product SET price = ? WHERE id = ?", new BigDecimal("999.00"), mainProductId);
@@ -201,6 +206,12 @@ class TradeFlowTest {
                 "同一商品已有进行中交易应 409");
         assertEquals(1, tradeCountOfProduct(mainProductId), "库里仍应只有 1 笔该商品的交易");
 
+        // 迭代十一场景：PENDING 商品仍公开 → 第三方可正常开会话，但再发起交易被 409 拦下
+        // （卖家未确认前不算成交，但也不允许并发双交易）
+        Long convC = startConversation(tokenC, mainProductId);
+        assertEquals(HttpStatus.CONFLICT, post("/trades", tradeBody(convC, mainProductId), tokenC).getStatusCode(),
+                "PENDING 商品公开但他人发起交易应 409");
+
         // 商品非 ON_SALE → 409：另造一件商品，先建会话再改状态（会话本身要求商品公开，故顺序如此）
         Long draft = createProductAsSeller(TAG + " 会被下架的商品", "30.00");
         prepareStatus(draft, "ON_SALE");
@@ -229,33 +240,79 @@ class TradeFlowTest {
         assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + mainTradeId + "/accept", null, tokenC).getStatusCode(),
                 "非参与方不得确认交易（403）");
 
-        // 卖家确认：PENDING → ACCEPTED，且商品同事务 ON_SALE → TRADING
+        // 卖家确认：PENDING → TRADING（2026-11-18 简化后不再经过 ACCEPTED），且商品同事务 ON_SALE → TRADING
         ResponseEntity<Map> accept = post("/trades/" + mainTradeId + "/accept", null, tokenB);
         assertEquals(HttpStatus.OK, accept.getStatusCode(), "卖家确认应成功：" + accept.getBody());
-        assertEquals("ACCEPTED", asMap(data(accept)).get("status"), "确认后交易状态应为 ACCEPTED");
-        assertEquals("ACCEPTED", tradeStatusOf(mainTradeId), "库中交易状态应为 ACCEPTED");
-        assertEquals("TRADING", productStatusOf(mainProductId), "确认后商品必须离开在售、进入交易中（ON_SALE → TRADING）");
+        assertEquals("TRADING", asMap(data(accept)).get("status"), "确认后交易状态应直接为 TRADING");
+        assertEquals("TRADING", tradeStatusOf(mainTradeId), "库中交易状态应为 TRADING");
+        assertEquals("TRADING", productStatusOf(mainProductId), "确认后商品同事务进入交易中（确认即占用，迭代十一）");
         assertNotNull(acceptTimeOf(mainTradeId), "accept_time 应落库");
+        assertEquals(Boolean.FALSE, asMap(data(accept)).get("canComplete"),
+                "卖家不能确认收货（2026-11-18 二次决策：完成仅买家）");
+        Map<?, ?> buyerView = asMap(data(get("/trades/" + mainTradeId, tokenA)));
+        // 2026-11-18 迭代十：TRADING + 未支付 → canPay=true、canComplete=false（先付款后收货）
+        assertEquals(Boolean.FALSE, buyerView.get("canComplete"), "未支付时买家不可确认收货");
+        assertEquals(Boolean.TRUE, buyerView.get("canPay"), "未支付的交易中买家可支付");
+        assertEquals("UNPAID", buyerView.get("payStatus"), "新交易支付状态应为 UNPAID");
 
         // 重复确认 → 409（状态非法流转）
         assertEquals(HttpStatus.CONFLICT, post("/trades/" + mainTradeId + "/accept", null, tokenB).getStatusCode(),
-                "对 ACCEPTED 再 accept 应 409");
+                "对 TRADING 再 accept 应 409");
 
         // 商品已离开 ON_SALE → 该商品的新交易应被 409 拦下（状态校验这一道保险）
         assertEquals(HttpStatus.CONFLICT, post("/trades", tradeBody(mainConvId, mainProductId), tokenA).getStatusCode(),
                 "商品已进入交易中，不得再发起交易（409）");
 
-        // 进入交易：ACCEPTED → TRADING（仅卖家）
-        assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + mainTradeId + "/start", null, tokenA).getStatusCode(),
-                "买家不得执行 start（403）");
-        ResponseEntity<Map> start = post("/trades/" + mainTradeId + "/start", null, tokenB);
-        assertEquals(HttpStatus.OK, start.getStatusCode(), "卖家开始交易应成功：" + start.getBody());
-        assertEquals("TRADING", asMap(data(start)).get("status"), "开始后交易状态应为 TRADING");
-        assertEquals(Boolean.TRUE, asMap(data(start)).get("canComplete"), "TRADING 下任一方可完成");
+        // 迭代十一：TRADING 商品对非参与方统一 404（隐私 by 404，含游客），买卖双方 200
+        // （买家是本笔交易的参与方，这正是可见性收紧后的参与方豁免正向用例）
+        assertEquals(HttpStatus.OK, get("/products/" + mainProductId, tokenA).getStatusCode(),
+                "买家（交易参与方）应可看交易中商品详情");
+        assertEquals(HttpStatus.OK, get("/products/" + mainProductId, tokenB).getStatusCode(),
+                "卖家本人应可看交易中商品详情");
+        assertEquals(HttpStatus.NOT_FOUND, get("/products/" + mainProductId, tokenC).getStatusCode(),
+                "非参与方不可看交易中商品详情（404，不暴露存在性）");
+        assertEquals(HttpStatus.NOT_FOUND, get("/products/" + mainProductId, null).getStatusCode(),
+                "游客不可看交易中商品详情（404，不暴露存在性）");
 
-        // 完成：TRADING → COMPLETED，且商品同事务 TRADING → SOLD（买卖任一方）
+        // 原 start 接口已删除（2026-11-18）
+        assertEquals(HttpStatus.NOT_FOUND, post("/trades/" + mainTradeId + "/start", null, tokenB).getStatusCode(),
+                "start 接口应已不存在（404）");
+
+        // 卖家不能完成（2026-11-18 二次决策：确认收货仅买家）
+        assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + mainTradeId + "/complete", null, tokenB).getStatusCode(),
+                "卖家调 complete 应 403");
+
+        // ---------- 2026-11-18 迭代十：模拟支付 ----------
+        // 未支付不能收货 → 409
+        assertEquals(HttpStatus.CONFLICT, post("/trades/" + mainTradeId + "/complete", null, tokenA).getStatusCode(),
+                "未支付确认收货应 409（先付款后收货）");
+        // 只有买家能支付
+        assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + mainTradeId + "/pay",
+                Map.of("payMethod", "WECHAT"), tokenB).getStatusCode(), "卖家调 pay 应 403");
+        assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + mainTradeId + "/pay",
+                Map.of("payMethod", "WECHAT"), tokenC).getStatusCode(), "非参与方调 pay 应 403");
+        // 非法支付渠道 → 400
+        assertEquals(HttpStatus.BAD_REQUEST, post("/trades/" + mainTradeId + "/pay",
+                Map.of("payMethod", "PAYPAL"), tokenA).getStatusCode(), "非法支付渠道应 400");
+        assertEquals(HttpStatus.BAD_REQUEST, post("/trades/" + mainTradeId + "/pay",
+                Map.of("payMethod", ""), tokenA).getStatusCode(), "空支付渠道应 400");
+        // 正常支付 → PAID + 支付单号/时间落库
+        ResponseEntity<Map> paid = post("/trades/" + mainTradeId + "/pay", Map.of("payMethod", "WECHAT"), tokenA);
+        assertEquals(HttpStatus.OK, paid.getStatusCode(), "买家模拟支付应成功：" + paid.getBody());
+        Map<?, ?> paidVo = asMap(data(paid));
+        assertEquals("PAID", paidVo.get("payStatus"), "支付后 payStatus 应为 PAID");
+        assertEquals("WECHAT", paidVo.get("payMethod"), "支付方式应回显");
+        assertNotNull(paidVo.get("payNo"), "模拟支付单号不应为空");
+        assertNotNull(paidVo.get("payTime"), "支付时间不应为空");
+        assertEquals(Boolean.FALSE, paidVo.get("canPay"), "已支付后 canPay 应为 false");
+        assertEquals(Boolean.TRUE, paidVo.get("canComplete"), "已支付后买家可确认收货");
+        // 重复支付 → 409
+        assertEquals(HttpStatus.CONFLICT, post("/trades/" + mainTradeId + "/pay",
+                Map.of("payMethod", "ALIPAY"), tokenA).getStatusCode(), "重复支付应 409");
+
+        // 确认收货：TRADING → COMPLETED，且商品同事务 TRADING → SOLD（仅买家）
         ResponseEntity<Map> complete = post("/trades/" + mainTradeId + "/complete", null, tokenA);
-        assertEquals(HttpStatus.OK, complete.getStatusCode(), "买家（任一方）完成交易应成功：" + complete.getBody());
+        assertEquals(HttpStatus.OK, complete.getStatusCode(), "买家确认收货应成功：" + complete.getBody());
         assertEquals("COMPLETED", asMap(data(complete)).get("status"), "完成后交易状态应为 COMPLETED");
         assertEquals("COMPLETED", tradeStatusOf(mainTradeId), "库中交易状态应为 COMPLETED");
         assertEquals("SOLD", productStatusOf(mainProductId), "交易完成必须同事务把商品置 SOLD");
@@ -281,10 +338,16 @@ class TradeFlowTest {
     @Test
     @Order(5)
     void cancelFlowAndTradingToOnSaleRollback() {
-        // 发起 → 取消（PENDING 态，商品仍在售，不应被改动）
+        // 发起 → 取消（PENDING 态）：迭代十一（确认即占用）下商品始终 ON_SALE，
+        // PENDING 取消不应改变商品状态（仍公开可交易）
         ResponseEntity<Map> created = post("/trades", tradeBody(cancelConvId, cancelProductId), tokenA);
         assertEquals(HttpStatus.OK, created.getStatusCode(), "第二件商品发起交易应成功");
         Long tradeId = ((Number) asMap(data(created)).get("id")).longValue();
+        assertEquals("ON_SALE", productStatusOf(cancelProductId), "PENDING 阶段商品应保持在售（确认即占用：发起不改状态）");
+
+        // 迭代十：PENDING 阶段不能支付（先卖家确认，再付款）
+        assertEquals(HttpStatus.CONFLICT, post("/trades/" + tradeId + "/pay", Map.of("payMethod", "WECHAT"), tokenA)
+                .getStatusCode(), "PENDING 态支付应 409（未进入交易中）");
 
         // 第三方取消 → 403
         assertEquals(HttpStatus.FORBIDDEN, post("/trades/" + tradeId + "/cancel", null, tokenC).getStatusCode(),
@@ -294,7 +357,7 @@ class TradeFlowTest {
                 tokenA);
         assertEquals(HttpStatus.OK, cancelled.getStatusCode(), "买家取消应成功：" + cancelled.getBody());
         assertEquals("CANCELLED", asMap(data(cancelled)).get("status"), "取消后状态应为 CANCELLED");
-        assertEquals("ON_SALE", productStatusOf(cancelProductId), "PENDING 态取消不应改动商品状态");
+        assertEquals("ON_SALE", productStatusOf(cancelProductId), "PENDING 态取消后商品仍应在售（从未被占用）");
         assertEquals(TAG + " 临时不想买了", cancelReasonOf(tradeId), "取消原因应落库");
         assertNotNull(cancelTimeOf(tradeId), "cancel_time 应落库");
 
@@ -304,13 +367,18 @@ class TradeFlowTest {
         Long tradeId2 = ((Number) asMap(data(again)).get("id")).longValue();
         assertNotEquals(tradeId, tradeId2, "重新发起应是一笔新交易");
 
-        // 推进到「交易中」，再取消 → 商品必须回退到在售（P11-D2 新增的 TRADING → ON_SALE 回退边）
+        // 推进到「交易中」（卖家确认即 TRADING），再取消 → 商品必须回退到在售（P11-D2 新增的 TRADING → ON_SALE 回退边）
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId2 + "/accept", null, tokenB).getStatusCode());
+        assertEquals("TRADING", tradeStatusOf(tradeId2), "确认后交易应为交易中");
         assertEquals("TRADING", productStatusOf(cancelProductId), "确认后商品应为交易中");
-        assertEquals(HttpStatus.OK, post("/trades/" + tradeId2 + "/start", null, tokenB).getStatusCode());
+        // 迭代十：买家先模拟支付，再由卖家取消 → 模拟退款（PAID → REFUNDED）
+        assertEquals(HttpStatus.OK, post("/trades/" + tradeId2 + "/pay", Map.of("payMethod", "CAMPUS_CARD"), tokenA)
+                .getStatusCode(), "买家支付应成功");
         assertEquals(HttpStatus.OK, post("/trades/" + tradeId2 + "/cancel", null, tokenB).getStatusCode(),
                 "卖家在交易中取消应成功");
         assertEquals("CANCELLED", tradeStatusOf(tradeId2), "取消后状态应为 CANCELLED");
+        Map<?, ?> refundedVo = asMap(data(get("/trades/" + tradeId2, tokenA)));
+        assertEquals("REFUNDED", refundedVo.get("payStatus"), "已付款交易取消后应模拟退款（REFUNDED）");
         assertEquals("ON_SALE", productStatusOf(cancelProductId),
                 "交易中取消后商品必须回到在售（否则会永久卡在 TRADING 无法再出售）");
     }
@@ -393,11 +461,10 @@ class TradeFlowTest {
         assertEquals(HttpStatus.OK, createdActive.getStatusCode(), "第三件商品发起交易应成功");
         Long activeTradeId = ((Number) asMap(data(createdActive)).get("id")).longValue();
         assertEquals(HttpStatus.OK, post("/trades/" + activeTradeId + "/accept", null, tokenB).getStatusCode());
-        assertEquals(HttpStatus.OK, post("/trades/" + activeTradeId + "/start", null, tokenB).getStatusCode());
 
         // ---- ① 聚合档「进行中」= PENDING,ACCEPTED,TRADING ----
         List<?> inProgress = recordsOf(get("/trades?pageSize=100&status=PENDING,ACCEPTED,TRADING", tokenA));
-        assertTrue(containsTrade(inProgress, activeTradeId), "「进行中」聚合档应含状态为 TRADING 的那笔");
+        assertTrue(containsTrade(inProgress, activeTradeId), "「进行中」聚合档应含状态为 TRADING 的那笔（确认即交易中）");
         assertTrue(inProgress.stream().allMatch(r -> {
             String s = String.valueOf(((Map<?, ?>) r).get("status"));
             return "PENDING".equals(s) || "ACCEPTED".equals(s) || "TRADING".equals(s);

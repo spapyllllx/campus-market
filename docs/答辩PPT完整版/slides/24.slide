@@ -1,0 +1,40 @@
+<Slide style={{ width: '1280px', height: '720px', background: '#FFFFFF', fontFamily: 'Arial', eaFontFamily: 'Microsoft YaHei', padding: '0px' }}>
+  <Box style={{ width: '100%', height: '100%', flexDirection: 'column' }}>
+    <Box style={{ height: 6, background: '#1E4FA8' }} />
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 14, color: '#3D7BD9', fontWeight: 'bold' }}>05 · 边界与开放项</Text>
+      <Text style={{ fontSize: 13, color: '#5A6B82' }}>校园智能闲置物品交易与管理系统</Text>
+    </Box>
+    <Box style={{ height: 60, paddingLeft: 40, justifyContent: 'center' }}>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8' }}>四视角优点 + 主动交代边界</Text>
+    </Box>
+    <Box style={{ height: 1, background: '#1E4FA8', marginLeft: 40, marginRight: 40 }} />
+    <Box style={{ height: 565, paddingLeft: 40, paddingRight: 40, paddingTop: 18, flexDirection: 'column', gap: 14 }}>
+      {/* 四视角优点 */}
+      <Box style={{ height: 250, flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {[
+          { t: '对学生用户', d: '找得到（关键词/分类/价格筛选）、看得懂状态（中文文案）、敢交易（看卖家信誉）、有反馈（互评可见）、不泄露隐私（站内沟通）。', c: '#1E4FA8' },
+          { t: '对管理员', d: '有队列（待复核独立）、有依据（Agent 结论+风险分+原因）、有终审权（通过/拒绝/下架+意见）、有统计（全部真实聚合，零静态假数字）。', c: '#3D7BD9' },
+          { t: '对维护者', d: '改得动（AI 可替换）、改不坏（状态机+约束+测试）、看得懂（契约同步）、起得来（dev-env 一次解决环境坑）、零 DDL 演进。', c: '#0E3F8C' },
+          { t: '对课程验收', d: '47 条用户故事 + 48 条 Backlog + UML 模型 + 12 表设计 + P0–P17 全阶段 + 三层测试 + 三个迭代 tag。', c: '#1E4FA8' },
+        ].map(it => (
+          <Box key={it.t} style={{ width: 574, height: 119, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, padding: 14, flexDirection: 'column', gap: 6 }}>
+            <Text style={{ fontSize: 19, fontWeight: 'bold', color: it.c }}>{it.t}</Text>
+            <Text style={{ fontSize: 15, color: '#4A5568', lineHeight: 1.45 }}>{it.d}</Text>
+          </Box>
+        ))}
+      </Box>
+      {/* 开放项 */}
+      <Box style={{ flex: 1, background: '#E8EFF8', border: '1px solid #D6DCE5', borderRadius: 6, padding: 18, flexDirection: 'column', gap: 10 }}>
+        <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#0E3F8C' }}>已知开放项（诚实告知，不影响核心闭环）</Text>
+        <Text style={{ fontSize: 16, color: '#4A5568', lineHeight: 1.5 }}>1. 真实大模型未接入：当前 provider=rule-engine，接口/实现/配置开关已就位，接真模型需按总指令第三十一条报备，切换成本是改配置不是改代码。</Text>
+        <Text style={{ fontSize: 16, color: '#4A5568', lineHeight: 1.5 }}>2. 删除商品后磁盘图片未自动清理：库记录删了，物理文件还留着——属增强项（孤儿图片清理工具）。</Text>
+        <Text style={{ fontSize: 16, color: '#4A5568', lineHeight: 1.5 }}>3. 后台统计只有总量快照、无时间维度：真实性没问题，但暂讲不了「本周趋势」。</Text>
+      </Box>
+    </Box>
+    <Box style={{ height: 44, paddingLeft: 40, paddingRight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #E5E7EB' }}>
+      <Text style={{ fontSize: 14, color: '#5A6B82' }}>课程答辩 · 系统讲解</Text>
+      <Text style={{ fontSize: 14, color: '#1E4FA8', fontWeight: 'bold' }}>24 / 25</Text>
+    </Box>
+  </Box>
+</Slide>
